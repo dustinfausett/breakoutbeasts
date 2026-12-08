@@ -849,15 +849,8 @@ async function boot() {
       $('#title .menu').after(note);
     }
     const room = params.get('room');
-    const saved = OnlineLink.savedSession();
-    if (saved && !room && !OFFLINE_FILE) {
-      // a page reload during an online game: try to resume within the grace period
-      app.mode = 'online';
-      const link = new OnlineLink(onMessage, connStatus);
-      app.link = link;
-      $('#loading-text').textContent = 'Reconnecting to your room…';
-      link.resume(saved.code, saved.token).catch(() => { app.link = null; show('title'); $('#title-msg').textContent = 'Could not reconnect to your previous room.'; });
-    } else if (room) {
+    const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    if (room && !reloaded) {
       show('join');
       $('#join-code').value = room.toUpperCase().slice(0, 5);
     } else show('title');

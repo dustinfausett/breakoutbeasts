@@ -9,6 +9,7 @@ import {stepDances} from './dance.js';
 
 const AUTOPILOT=['Set the route to San Diego','Set cruise mode','Engage autopilot'];
 const EXIT_SECONDS=.75;
+const REPLICA_HOLD=2.5;
 const DECK_ROUTES={
   'cargo-stairs':['cargo',[5,45]],'cabin-stairs':['upper',[5,35]],
   'cockpit-door':['cockpit',[9,8]],'cabin-door':['upper',[9,12]],
@@ -29,7 +30,6 @@ export class AirborneGame extends Game {
     super({...args,zooId:'airborne',options:{...args.options,staff:false}});
     this.npcs=[];
     this.autopilot=0;
-    this.craftProgress=new Map();
     this.kits=[];
     this.usedStuffing=new Set();
     this.cages=[];
@@ -86,8 +86,6 @@ export class AirborneGame extends Game {
       this.kits.sort((a,b)=>priority(b)-priority(a));
       this.kits.length=limit;
     }
-    const retained=new Set(this.kits.map(k=>k.owner));
-    for(const owner of this.craftProgress.keys())if(!retained.has(owner))this.craftProgress.delete(owner);
     for(const p of crew){
       if(this.kits.length>=limit)break;
       if(!p.decoy&&!this.kits.some(kit=>kit.owner===p.id))this.kits.push({owner:p.id,parts:[null,null,null],replica:null});
@@ -138,8 +136,8 @@ export class AirborneGame extends Game {
     return true;
   }
 
-  craftKit(p){
-    return this.kits.find(k=>!k.replica&&k.parts.every(Boolean)&&k.parts.includes(p.id)&&
+  craftKit(p,owner){
+    return this.kits.find(k=>(owner===undefined||k.owner===owner)&&!k.replica&&k.parts.every(Boolean)&&k.parts.includes(p.id)&&
       k.parts.every(id=>{
         const q=this.players.get(id);
         return q.airStatus==='aboard'&&!q.caged&&q.connected&&this.nearBody(p,q,1.7);
@@ -251,8 +249,12 @@ export class AirborneGame extends Game {
       if(target?.run)return target;
       fallback??=target;
     }
-    if(this.craftKit(p)){
-      return {text:this.activePlayers().length===1?'Hold E to build the replica':'Hold E together to build the replica',run:()=>{}};
+    const kit=this.craftKit(p);
+    if(kit){
+      return {
+        text:this.activePlayers().length===1?'Hold E to build the replica':'Hold E together to build the replica',
+        run:()=>{p.hold={kind:'airCraft',owner:kit.owner,t:0,need:REPLICA_HOLD};},
+      };
     }
     return fallback;
   }
@@ -302,6 +304,10 @@ export class AirborneGame extends Game {
 
   _continueHold(p,inp,dt){
     const h=p.hold;
+    if(h.kind==='airCraft'){
+      if(!inp.e||moveIntent(inp)||!this.craftKit(p,h.owner))p.hold=null;
+      return;
+    }
     if(h.kind!=='airborne'){super._continueHold(p,inp,dt);return;}
     const o=this.obj(h.obj);
     if(!inp.e||!p.connected||moveIntent(inp)||p.caged||!at(p,o)){
@@ -333,18 +339,19 @@ export class AirborneGame extends Game {
 
   stepCrafting(dt){
     for(const kit of this.kits){
+      if(kit.replica||!kit.parts.every(Boolean))continue;
       const contributors=[...new Set(kit.parts)].map(id=>this.players.get(id));
       const p=contributors[0];
-      const working=!kit.replica&&p&&kit.parts.every(Boolean)&&contributors.every(q=>
-        q.connected&&q.airStatus==='aboard'&&!q.caged&&!q.airDrag&&!q.hold&&q.input.e&&
-        !moveIntent(q.input)&&this.nearBody(p,q,1.7)&&
-        this.clearAirPath(p,q));
-      const progress=working?(this.craftProgress.get(kit.owner)||0)+dt:0;
-      this.craftProgress.set(kit.owner,progress);
-      if(progress+1e-8<2.5)continue;
+      const assembling=contributors.filter(q=>q.hold?.kind==='airCraft'&&q.hold.owner===kit.owner);
+      const working=assembling.length===contributors.length&&assembling.every(q=>
+        q.connected&&q.airStatus==='aboard'&&!q.caged&&!q.airDrag&&q.input.e&&
+        !moveIntent(q.input)&&this.nearBody(p,q,1.7)&&this.clearAirPath(p,q));
+      const progress=working?p.hold.t+dt:0;
+      for(const q of assembling)q.hold.t=progress;
+      if(progress+1e-8<REPLICA_HOLD)continue;
       const owner=this.players.get(kit.owner);
       kit.replica={id:'replica-'+kit.owner,kind:'replica',animal:owner.animal,x:p.x,y:p.y,location:p.location};
-      this.craftProgress.delete(kit.owner);
+      for(const q of assembling)q.hold=null;
       this.emit({k:'airReplica',seat:owner.airSeat+1});
     }
   }
@@ -547,11 +554,7 @@ export class AirborneGame extends Game {
     const me=super.personal(pid);
     if(!me)return me;
     const p=this.players.get(pid);
-    const kit=this.craftKit(p);
-    const progress=kit&&this.craftProgress.get(kit.owner);
-    if(progress)me.hold={k:'airCraft',p:progress/2.5};
     return {...me,airDeath:p.airDeath,airDrag:p.airDrag,flashlight:p.flashlight,special:me.special||!!p.airDrag||p.airStatus!=='aboard'||!!p.caged};
-    return me;
   }
 
   results(){

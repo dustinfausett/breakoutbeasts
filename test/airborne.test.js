@@ -89,6 +89,26 @@ test('replica and cage limits match every party size',()=>{
  }
 });
 
+test('holding rummage after finding the last part does not assemble the zebra replica',()=>{
+ const g=new AirborneGame({players:[{id:'z',animal:'zebra'}],seed:55}),[p]=g.activePlayers();
+ const [kit]=g.kits;
+ const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
+ use(g,p,'cabin-seat-'+passenger.index);
+ use(g,p,'under-seat-0');
+
+ assert.deepEqual(kit.parts,[p.id,null,p.id]);
+ place(g,p,'luggage-1');
+ g.setInput(p.id,{e:true});ticks(g,120);
+ assert.deepEqual(kit.parts,[p.id,p.id,p.id]);
+ assert.equal(kit.replica,null);
+ assert.equal(g.snapshot().obj.airborne.replicas.length,0);
+ g.setInput(p.id,{});ticks(g,1);
+ g._place(p,'cargo',[9,57]);
+ assert.match(g.personal(p.id).pe.t,/build the replica/);
+ g.setInput(p.id,{e:true});ticks(g,50);
+ assert.equal(kit.replica.animal,'zebra');
+});
+
 test('solo finds three separate components, crafts anywhere, and bites the replica to move it',()=>{
  const g=crew(1),[p]=g.activePlayers();
  const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
@@ -121,7 +141,10 @@ test('multiplayer requires different collectors and a synchronized hold in the s
  g._place(r,'cockpit',[9,5]);
  for(const player of [p,q,r])g.setInput(player.id,{e:true});
  ticks(g,60);assert.equal(g.kits[0].replica,null);
- g._place(r,'cargo',[9,57]);g.setInput(q.id,{e:false});
+ g._place(r,'cargo',[9,57]);
+ for(const player of [p,q,r])g.setInput(player.id,{});
+ ticks(g,1);
+ for(const player of [p,r])g.setInput(player.id,{e:true});
  ticks(g,60);assert.equal(g.kits[0].replica,null);
  g.setInput(q.id,{e:true});ticks(g,50);assert.ok(g.kits[0].replica);
  const two=crew(2),[a,b]=two.activePlayers();

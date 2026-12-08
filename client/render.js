@@ -14,6 +14,7 @@ import { lerp, lerpAngle } from './world.js';
 import { ANIMALS } from './shared/animals.js';
 
 const TS = 16;
+const DOWNED_PERSON_SCALE = 1.25;
 
 export class Renderer {
   constructor(canvas) {
@@ -578,7 +579,7 @@ export class Renderer {
     const step=n.asleep||!n.moving||this.settings.reducedMotion?0:Math.floor(now/(n.running?85:160)+n.x)%2;
     ctx.save();
     ctx.translate(Math.round(n.x*TS),Math.round(n.y*TS));
-    if(n.asleep){ctx.translate(-3,2);ctx.rotate(Math.PI/2);}
+    if(n.asleep){ctx.scale(DOWNED_PERSON_SCALE,DOWNED_PERSON_SCALE);ctx.translate(-3,2);ctx.rotate(Math.PI/2);}
     ctx.drawImage(set[side][step],-8,-14);
     if(n.calling){
       const x=side==='l'?-8:6;
@@ -590,8 +591,13 @@ export class Renderer {
   }
 
   _drawStaff(ctx, s, now) {
-    if(s.uniformTaken){ctx.save();ctx.translate(s.x*TS,s.y*TS);if(s.s===6){ctx.scale(.5,.5);ctx.rotate(Math.PI/2);}ctx.fillStyle='#d3d1bc';ctx.fillRect(-5,-7,10,8);ctx.fillStyle='#e8bd98';ctx.fillRect(-3,-13,7,6);ctx.fillStyle='#63717b';ctx.fillRect(-4,1,3,6);ctx.fillRect(2,1,3,6);ctx.restore();return;}
-    if(s.s===6){const image=(s.police?SPRITES.policeDown:SPRITES.staffDown).r[0];ctx.drawImage(image,s.x*TS-8,s.y*TS-7,16,11);return;}
+    if(s.uniformTaken){ctx.save();ctx.translate(s.x*TS,s.y*TS);if(s.s===6){ctx.scale(.5*DOWNED_PERSON_SCALE,.5*DOWNED_PERSON_SCALE);ctx.rotate(Math.PI/2);}ctx.fillStyle='#d3d1bc';ctx.fillRect(-5,-7,10,8);ctx.fillStyle='#e8bd98';ctx.fillRect(-3,-13,7,6);ctx.fillStyle='#63717b';ctx.fillRect(-4,1,3,6);ctx.fillRect(2,1,3,6);ctx.restore();return;}
+    if(s.s===6){
+      const image=(s.police?SPRITES.policeDown:SPRITES.staffDown).r[0];
+      const width=16*DOWNED_PERSON_SCALE,height=Math.round(11*DOWNED_PERSON_SCALE);
+      ctx.drawImage(image,Math.round(s.x*TS-width/2),Math.round(s.y*TS-1.5-height/2),width,height);
+      return;
+    }
     this._drawAnimal(ctx,s.police?'police':'staff',s.x,s.y,Math.cos(s.d)<0?'left':'right',s.mv,0,now,{action:s.s===2?'run':'walk'});
   }
 

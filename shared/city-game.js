@@ -68,7 +68,7 @@ export class CityGame extends ParkingGame{
 
   }
    const human=this._cashPeople().find(n=>n.scene===p.location&&this._near(p,n)&&n.wallet>0&&(n.asleep||!n.picked));
-   if(human)return {text:human.asleep?'Hold E: take wallet ($20)':'Hold E: pickpocket ($1)',run:()=>{p.hold={kind:'citySteal',btn:'e',human:human.id,t:0,need:human.asleep?.7:1.5};}};
+   if(human)return {text:human.asleep?'Hold E: take wallet ($20)':`Hold E: pickpocket ($${this._walletAmount(human)})`,run:()=>{p.hold={kind:'citySteal',btn:'e',human:human.id,t:0,need:human.asleep?.7:1.5};}};
   const o=this.objects.filter(o=>o.kind!=='vehicle'&&dist(p.x,p.y,o.x+.5,o.y+.5)<1.7).sort((a,b)=>dist(p.x,p.y,a.x+.5,a.y+.5)-dist(p.x,p.y,b.x+.5,b.y+.5))[0];
   if(o){const result=this._objectInteraction(p,o);if(result)return result;}
   const car=carTarget(this,p);if(car)return car;return super.interactTarget(p);
@@ -118,6 +118,7 @@ export class CityGame extends ParkingGame{
   this._radio(guard,p);
  }
  noise(x,y,r,src,delay=0){const all=this.staff;this.staff=all.filter(s=>(s.scene||'street')===(src?.location||'street'));try{return super.noise(x,y,r,src,delay);}finally{this.staff=all;}}
+ _walletAmount(person){return person.asleep?20:Math.min(person.wallet,this.humans.includes(person)?3:1);}
  _cashPeople(){for(const s of this.staff){s.scene=s.scene||'street';if(s.wallet==null)s.wallet=20;s.asleep=s.downUntil>this.time;}return [...this.humans,...this.staff.filter(s=>!s.inCar)];}
  _callLocalControl(p){
   // Bank staff use the displayed response timer, never the faster neighborhood response.
@@ -141,7 +142,7 @@ export class CityGame extends ParkingGame{
   const h=p.hold;if(h.kind==='cityCarKey'){const n=this.humans.find(n=>n.id===h.human);if(!inp.e||p.location!=='street'||!n||!this._near(p,n,1.8)){p.hold=null;return;}h.t+=dt;if(h.t>=h.need){if(!p.carKeys.includes(n.carId))p.carKeys.push(n.carId);p.carFob=n.carId;p.hold=null;this.emit({k:'keystolen',pid:p.id,car:n.carId});this.msg(p,'Car keys stolen! Use your key fob to find and unlock the car.');}return;}if(!['citySteal','cityVault','cityRam'].includes(h.kind))return super._continueHold(p,inp,dt);
   if(!inp.e||!p.connected||p.capturedT>0){p.hold=null;return;}
   if(h.kind==='cityVault'){if(p.location!=='bank'||p.caged||dist(p.x,p.y,...this.zoo.bankLayout.wheel.map(v=>v+.5))>2.8||this.gate('city-vault').state)p.hold=null;return;}
-  if(h.kind==='citySteal'){const human=this._cashPeople().find(n=>n.id===h.human);if(p.caged||p.location!==human?.scene||!human||!this._near(p,human)||!human.wallet||(!human.asleep&&human.picked)){p.hold=null;return;}h.t+=dt;if(h.t>=h.need){const amount=human.asleep?20:1;if(human.asleep){human.walletLooted=true;human.wallet=20;}human.wallet-=amount;human.picked=true;p.money+=amount;p.hold=null;this.emit({k:'cash',pid:p.id,amount});uniformCrime(this,p);airportCrime(this,p);}return;}
+  if(h.kind==='citySteal'){const human=this._cashPeople().find(n=>n.id===h.human);if(p.caged||p.location!==human?.scene||!human||!this._near(p,human)||!human.wallet||(!human.asleep&&human.picked)){p.hold=null;return;}h.t+=dt;if(h.t>=h.need){const amount=this._walletAmount(human);if(human.asleep){human.walletLooted=true;human.wallet=20;}human.wallet-=amount;human.picked=true;p.money+=amount;p.hold=null;this.emit({k:'cash',pid:p.id,amount});uniformCrime(this,p);airportCrime(this,p);}return;}
   if(!p.caged||!this.activePlayers().every(q=>q.caged&&q.capturedT<=0)||dist(p.x,p.y,...this.zoo.controlLayout.door.map(v=>v+.5))>2.5){p.hold=null;return;}
   h.t+=dt;if(h.t>=h.need){p.cageHits=Math.min(2,p.cageHits+1);p.hold=null;this.emit({k:'cageram',pid:p.id});if(this.activePlayers().every(q=>q.cageHits>=2))this._releaseCityCage();}
  }

@@ -1,3 +1,4 @@
+import {drawAirDecor,drawAirObject} from './airborne-art.js';
 import {drawMonsterOutfit} from './monster-sprites.js';
 import {airportDecor} from './airport-art.js';
 import {drawPoliceCar} from './police-art.js';
@@ -79,6 +80,7 @@ export class Renderer {
     const g = this.mctx;
     for (const d of this.world.zoo.decor) {
       const ox = d.x * TS, oy = d.y * TS;
+      if(drawAirDecor(g,d,ox,oy))continue;
       if(d.kind==='runway'){g.fillStyle='#596064';g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle='#eee5c4';for(let y=24;y<d.h*16;y+=56)g.fillRect(ox+d.w*8-5,oy+y,10,26);g.strokeStyle='#e7dfc0';g.lineWidth=3;g.strokeRect(ox+8,oy+8,d.w*16-16,d.h*16-16);continue;}
       if(d.kind==='plane')continue;
       if(d.kind==='parkingBay'){g.strokeStyle='#d8d8b7';g.lineWidth=1;g.strokeRect(ox,oy,d.w*16,d.h*16);continue;}
@@ -176,6 +178,7 @@ export class Renderer {
     const ctx = this.ctx, w = this.world;
     if (!w || !w.snap || !w.defs) return;
     if(w.zoo.id==='city'){const area=w.zoo.interiors?.[w.me()?.location]?.rect||[0,0,159,127];if(area.join(',')!==this.mapBounds.key)this._setMapArea(area);}
+    if(w.zoo.id==='airborne'){const area=w.me()?.location==='cargo'?w.zoo.cargo:w.zoo.upper;if(area.join(',')!==this.mapBounds.key)this._setMapArea(area);}
     if(w.dirtyDecor){this.redrawAll();w.dirtyDecor=false;}
     if (w.dirtyTiles) { this.updateTiles(); w.dirtyTiles = false; }
     this._stepFx(dt);
@@ -196,6 +199,12 @@ export class Renderer {
     let npcs = sB.np.map((nb, i) => { const na = sA.np[i] || nb; return { ...nb, mv:Math.hypot(nb.x-na.x,nb.y-na.y)>.005, x: lerp(na.x, nb.x, k), y: lerp(na.y, nb.y, k) }; });
     const crates = sB.cr.map((cb, i) => { const ca = sA.cr[i] || cb; return [lerp(ca[0], cb[0], Math.min(1, k * 1.5)), lerp(ca[1], cb[1], Math.min(1, k * 1.5))]; });
 
+    if(w.zoo.id==='airborne'){
+      const deck=w.me()?.location||'upper';
+      players=players.filter(p=>p.location===deck);
+      staff=staff.filter(s=>s.scene===deck);
+    }
+
     // camera
     const me = players.find((p) => p.id === w.myId) || players[0] || { x: 40, y: 28 };
     if(me.plane)S=1;
@@ -204,6 +213,7 @@ export class Renderer {
     const bounds=this.mapBounds,left=bounds.x*TS,top=bounds.y*TS,width=bounds.w*TS,height=bounds.h*TS;
     cx=Math.max(left,Math.min(left+width-viewW,cx));cy=Math.max(top,Math.min(top+height-viewH,cy));
     if(viewW>width)cx=left+(width-viewW)/2;if(viewH>height)cy=top+(height-viewH)/2;
+    if(snap.obj.airborne?.outcome)cx=Math.max(cx,me.x*TS-viewW/2);
     cx = Math.round(cx); cy = Math.round(cy);
     this.cam = { x: cx, y: cy };
     const toS = (x, y) => [Math.round((x * TS - cx) * S), Math.round((y * TS - cy) * S)];
@@ -213,7 +223,15 @@ export class Renderer {
     ctx.fillStyle = '#0b1020';
     ctx.fillRect(0, 0, W, H);
     ctx.setTransform(1,0,0,1,0,0);
-    ctx.fillStyle='#050b10';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=w.zoo.id==='airborne'?'#203f60':'#050b10';ctx.fillRect(0,0,W,H);
+    if(w.zoo.id==='airborne'){
+      ctx.fillStyle='#325774';
+      for(let i=0;i<12;i++){
+        const x=((i*147+(this.settings.reducedMotion?0:now*.025))%(W+180))-120,y=(i*101)%H;
+        ctx.fillRect(Math.floor(x),y,94+i%4*14,9);
+        ctx.fillRect(Math.floor(x)+18,y-6,43,7);
+      }
+    }
     ctx.setTransform(S, 0, 0, S, -cx * S, -cy * S);
     ctx.save();
     const drivenCar=me.car?(snap.cars?.find(c=>c.id===me.carId)||snap.obj.parking?.car):null,ownCarCells=drivenCar?new Set(vehicleCells(drivenCar,w.w,w.h)):null;
@@ -301,7 +319,16 @@ export class Renderer {
       ents.push({ y: p.y, draw: () => this._drawPlayer(ctx, p, now) });
     }
     for(const a of snap.rescue?.animals||[])if(visible(a.x,a.y)&&(a.state!=='escaped'||a.location==='street'))ents.push({y:a.y,draw:()=>this._drawAnimal(ctx,'rescue_'+a.species,a.x,a.y,a.face,a.moving,0,now,{action:a.moving?'run':'walk'})});
-    for(const human of humans)if(visible(human.x,human.y))ents.push({y:human.y,draw:()=>this._drawHuman(ctx,human,now)});
+    if(w.zoo.id==='airborne'&&w.me()?.location!=='cargo'){
+      for(const p of snap.obj.airborne.crew.filter(p=>p.decoy)){
+        const [x,y]=w.zoo.cockpitSeats[p.seat].map(v=>v+.5);
+        if(visible(x,y))ents.push({y,draw:()=>{
+          this._drawAnimal(ctx,p.animal,x,y,'right',false,0,now);
+          ctx.fillStyle='#ead897';ctx.fillRect(x*TS-6,y*TS+3,12,2);
+        }});
+      }
+    }
+    for(const human of humans)if((w.zoo.id!=='airborne'||w.me()?.location!=='cargo')&&visible(human.x,human.y))ents.push({y:human.y,draw:()=>this._drawHuman(ctx,human,now)});
     for (const s of staff.filter(s=>!s.inCar&&visible(s.x,s.y))) ents.push({ y: s.y, draw: () => this._drawStaff(ctx, s, now) });
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
@@ -376,7 +403,7 @@ export class Renderer {
       label(tag, sx, top, mine ? '#ffe36a' : '#ffffff');
       if(p.mu)label('MUZZLED',sx,top-fs*1.35,'#ffb796');
       if (p.c&&!this.settings.compactHUD) label(p.c === 'wood' ? 'carrying log' : 'carrying fuse', sx, top - fs * 1.35, '#ffd27a');
-      if (mine&&!this.settings.compactHUD&&this.world.zoo.id!=='city') label(this.world.zoo.id==='parking'?`Car keys: ${p.ck||0}`:`Cage keys: ${p.ck || 0} · Bundles: ${p.supplies || 0}/2`, sx, top - fs * 2.7, '#ffe36a');
+      if (mine&&!this.settings.compactHUD&&!['city','airborne'].includes(this.world.zoo.id)) label(this.world.zoo.id==='parking'?`Car keys: ${p.ck||0}`:`Cage keys: ${p.ck || 0} · Bundles: ${p.supplies || 0}/2`, sx, top - fs * 2.7, '#ffe36a');
     }
     for (const b of this.bubbles) {
       const p = players.find((q) => q.id === b.pid); if (!p) continue;
@@ -445,6 +472,7 @@ export class Renderer {
 
   _drawObject(ctx, o, state, ctxs) {
     const ox = o.x * TS, oy = o.y * TS;
+    if(drawAirObject(ctx,o,state,ox,oy))return;
     const sprite={lever:10,crank:9,logpile:1,cage:0,breaker:10,socket:13,can:4,supplies:14,escapeBuild:1,controlDoor:8}[o.kind];
     if(sprite!==undefined&&objectArt(ctx,sprite,ox-1,oy-4,18,20)){
       if(o.kind==='controlDoor'){ctx.fillStyle='#fff1ad';ctx.font='bold 5px sans-serif';ctx.textAlign='center';ctx.fillText(String.fromCharCode(65+o.index),ox+8,oy+4);}
@@ -567,6 +595,23 @@ export class Renderer {
       const x=Math.round(p.x*TS)+8, yNote=Math.round(y*TS)-15;
       ctx.fillRect(x,yNote,1,5);ctx.fillRect(x-2,yNote+4,3,2);ctx.fillRect(x,yNote,3,1);
     }
+    if(p.airReplica){
+      const replica=this._sprite(p.a,face,false,now);
+      ctx.drawImage(replica,Math.round(p.x*TS+5),Math.round(y*TS-9),9,9);
+    }
+    if(p.airJump){
+      const cx=Math.round(p.x*TS),cy=Math.round(y*TS)-25;
+      ctx.fillStyle='#d99767';ctx.fillRect(cx-11,cy,22,3);ctx.fillRect(cx-8,cy-3,16,3);
+      ctx.fillStyle='#f3d78c';ctx.fillRect(cx-4,cy-5,8,5);
+      ctx.strokeStyle='#efe7ce';ctx.lineWidth=.8;ctx.beginPath();
+      ctx.moveTo(cx-10,cy+3);ctx.lineTo(cx,cy+17);ctx.lineTo(cx+10,cy+3);ctx.stroke();
+    }
+    if(p.airChute){
+      const x=Math.round(p.x*TS),packY=Math.round(y*TS-6);
+      ctx.fillStyle='#242a39';ctx.fillRect(x-5,packY-1,9,7);
+      ctx.fillStyle='#cb645c';ctx.fillRect(x-4,packY,7,5);
+      ctx.fillStyle='#f6ca80';ctx.fillRect(x-2,packY,1,5);ctx.fillRect(x+1,packY,1,5);
+    }
     if(p.tool){ctx.save();ctx.translate(p.x*TS+9,y*TS-7);ctx.rotate(Math.sin(now/100)*.6);ctx.fillStyle='#9fc3cc';ctx.fillRect(-1,-7,3,13);ctx.fillRect(-4,-8,9,3);ctx.fillStyle='#d49953';ctx.fillRect(-1,1,3,6);ctx.restore();}
     ctx.globalAlpha = 1;
     if(p.mu&&!objectArt(ctx,15,Math.round(p.x*TS+(face==='left'?-10:0)),Math.round(y*TS-7),10,9)){ctx.fillStyle='#aeb8b9';ctx.fillRect(p.x*TS+(face==='left'?-7:1),y*TS-5,6,4);}
@@ -584,7 +629,8 @@ export class Renderer {
     ctx.save();
     ctx.translate(Math.round(n.x*TS),Math.round(n.y*TS));
     if(n.asleep){ctx.scale(DOWNED_PERSON_SCALE,DOWNED_PERSON_SCALE);ctx.translate(-3,2);ctx.rotate(Math.PI/2);}
-    ctx.drawImage(set[side][step],-8,-14);
+    if(this.world.zoo.id==='airborne')ctx.drawImage(set[side][step],-8,-12,16,12);
+    else ctx.drawImage(set[side][step],-8,-14);
     if(n.calling){
       const x=side==='l'?-8:6;
       ctx.fillStyle='#26303d';ctx.fillRect(x,-11,3,5);

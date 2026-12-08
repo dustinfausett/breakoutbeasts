@@ -316,3 +316,5 @@ body.touch-on #city-status-toggle{padding:7px 3px}@media(max-width:650px),(point
 #host-part-choices[hidden],#pause-part[hidden]{display:none!important}#host-part-choices{padding:8px;border:2px solid #8c987b;border-radius:6px}#host-part-choices .btn{margin:4px}
 body.touch-swapped #touch{scale:-1 1;--edge-right:max(12px,env(safe-area-inset-left))}body.touch-swapped #touch .stick,body.touch-swapped #touch .tbtn{scale:-1 1}body.touch-swapped #touch .stick{left:max(12px,env(safe-area-inset-right))}
 .touch{position:absolute;inset:0;pointer-events:none}.touch .stick,.touch .tbtn{pointer-events:auto}
+
+#ability[hidden], #tbtn-sp[hidden] { display: none !important; }

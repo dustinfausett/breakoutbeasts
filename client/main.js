@@ -333,18 +333,19 @@ function handleEvent(ev) {
   const r = app.renderer;
   r.addEvent(ev);
   const mine = ev.pid === app.myId;
+  const airborne=app.world?.zoo.id==='airborne';
   const caption=(...args)=>{if(showEventCaption(ev.k))showCaption(...args);};
   switch (ev.k) {
     case 'msg': caption(ev.text); break;
     case 'gate': if (nearMe(ev.x, ev.y)) { audio.play(ev.open ? 'gate' : 'gateClose'); caption(ev.open ? '[Clank] A gate swings open' : '[Clang] A gate slams shut', '', true); } break;
-    case 'airMarshal': audio.play('alert');caption('A passenger reported the theft. The air marshal is searching. Hide in an empty seat or change clothes in cargo.','alert');break;
+    case 'airMarshal': audio.play('alert');caption('A theft was noticed. The air marshal is searching. Hide in an empty seat or change clothes in cargo.','alert');break;
     case 'airCageOpen': caption('The cargo cage is open.','good');break;
     case 'airJump': caption('The whole crew jumped clear. Your replicas are still in the cockpit.','good');break;
     case 'airLoss': caption('The door opened too early. The crew was pulled out.','alert');break;
-    case 'alert': audio.play('alert'); caption(`[Whistle!] A keeper spotted ${ev.pid === app.myId ? 'you' : nameOf(ev.pid)}! Run and hide!`, 'alert'); break;
+    case 'alert': audio.play('alert'); caption(`[Whistle!] ${airborne?'The air marshal':'A keeper'} spotted ${mine?'you':nameOf(ev.pid)}! Run and hide!`, 'alert'); break;
     case 'panelraid': caption('The keepers broke in! Everyone was captured. Your generator and rescues are still complete.', 'alert');break;
     case 'panelready': caption('All operators ready. Power on your panels!', 'good');break;
-    case 'bitten': audio.play('crunch');caption('Keeper knocked out! High alert and tranquilizer darts are enabled for the rest of this escape.', 'alert');break;
+    case 'bitten': audio.play('crunch');caption(airborne?'The air marshal is unconscious. Move before they wake up.':'Keeper knocked out! High alert and tranquilizer darts are enabled for the rest of this escape.', 'alert');break;
     case 'muzzleoff': audio.play('rescue');caption(`${ev.name} is free of their muzzle!`, 'good');break;
     case 'tranquilized': audio.play('capture');caption(`${ev.name} was tranquilized and muzzled. A teammate can bite off the muzzle with B.`, 'alert');break;
     case 'dartfired': if(nearMe(ev.x,ev.y,10))caption('[Pfft!] Tranquilizer dart!', 'alert');break;
@@ -352,10 +353,10 @@ function handleEvent(ev) {
     case 'gatehit': audio.play('clang'); caption(`[Bang!] ${ev.object||'Gate'} hit ${ev.hits}/${ev.needed}. Keepers are coming to check!`, 'alert'); break;
     case 'securityalert': caption(app.world?.snap?.permanent?'HIGH ALERT: keepers are armed for the rest of this escape!':'Zoo alert for 3 minutes: keepers see farther and walk faster!', 'alert'); break;
     case 'damagefound': caption('A keeper found a broken gate and raised the alarm!', 'alert'); break;
-    case 'radio': caption('[Radio] Loose animal spotted! All keepers are converging. Break line of sight before hiding.', 'alert'); break;
+    case 'radio': if(airborne)break;caption('[Radio] Loose animal spotted! All keepers are converging. Break line of sight before hiding.', 'alert'); break;
     case 'suspicious': if (app.world && nearMe(app.world.snap.st[ev.id]?.x || 0, app.world.snap.st[ev.id]?.y || 0, 9)) { audio.play('suspicious'); caption('[Hmm?] A keeper noticed something…', '', true); } break;
     case 'investigate': break;
-    case 'capture': audio.play('capture'); if(app.world?.zoo.id==='city'){caption(mine?'You were captured!':`${ev.name||nameOf(ev.pid)} was captured!`,'alert');break;}caption(mine ? 'You were caught! Back to your enclosure…' : `${ev.name} was caught! Steal a key for their cage or build an escape ramp.`, 'alert'); break;
+    case 'capture': audio.play('capture'); if(airborne){caption(mine?'The air marshal took you to the cargo cage.':`${nameOf(ev.pid)} is locked in the cargo cage.`,'alert');break;}if(app.world?.zoo.id==='city'){caption(mine?'You were captured!':`${ev.name||nameOf(ev.pid)} was captured!`,'alert');break;}caption(mine ? 'You were caught! Back to your enclosure…' : `${ev.name} was caught! Steal a key for their cage or build an escape ramp.`, 'alert'); break;
     case 'rescue': audio.play('rescue'); { const o = app.world?.snap?.obj.rescue; caption(`${ANIMALS[ev.animal].name} is free!${o ? ` (${o.n}/${o.need} needed)` : ''}`, 'good'); } break;
     case 'escaped': audio.play('rescue'); caption(mine ? 'You escaped your enclosure!' : `${ev.name} escaped!`, 'good'); break;
     case 'chewed': audio.play('crunch'); caption('[Crunch] Wood chewed through', '', true); break;
@@ -602,7 +603,7 @@ function gameTick() {
   const w = app.world;
   if (!w.snap || app.paused) return;
   let inp;
-  if (app.bot && w.snap.me) inp = app.bot.update(clientView(), TICK);
+  if (app.bot && w.snap.me && w.zoo.id!=='airborne') inp = app.bot.update(clientView(), TICK);
   else inp = (app.overlay && app.overlay !== 'complete') ? { mx: 0, my: 0, sp: false, e: false } : input.state();
   if (app.overlay === 'complete') inp = { mx: 0, my: 0, sp: false, e: false };
   if(inp.city)app.link?.send({t:'city',...inp.city});

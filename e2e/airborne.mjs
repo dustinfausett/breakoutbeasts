@@ -21,6 +21,10 @@ export async function run({mobile=false}={}){
   };
   await waitFor(live,{what:'the in-flight chapter opens'});
   let g=room.game,p=g.activePlayers()[0];
+  const touch=mobile?await page.context().newCDPSession(page):null;
+  await page.locator('#objectives-toggle').click();
+  await waitFor(()=>page.locator('#objectives').innerText().then(t=>t.includes('Passengers pickpocketed')));
+  await page.locator('#objectives-toggle').click();
   async function at(id){
    const o=g.obj(id);
    g._place(p,o.y>=42?'cargo':'upper',[o.x,o.y]);
@@ -33,9 +37,13 @@ export async function run({mobile=false}={}){
   }
   async function press(id,until){
    await at(id);
-   await page.keyboard.down('KeyE');
+   if(touch){
+    const button=await page.locator('#tbtn-e').boundingBox();
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:button.x+button.width/2,y:button.y+button.height/2}]});
+   }else await page.keyboard.down('KeyE');
    await waitFor(until,{what:id});
-   await page.keyboard.up('KeyE');
+   if(touch)await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   else await page.keyboard.up('KeyE');
    if(room.phase==='playing')await waitFor(()=>!p.input.e);
   }
   await at('cabin-seat-26');

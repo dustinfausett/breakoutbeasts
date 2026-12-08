@@ -1,3 +1,4 @@
+import {completeTasksForTesting} from '../shared/mission-testing.js';
 import {flightPilotActions} from '../shared/runway.js';
 import {CLOTHES} from '../shared/wardrobe.js';
 import {createServer} from '../server/index.js';
@@ -5,8 +6,25 @@ import {bfs} from '../shared/util.js';
 import {chromium,waitFor,Report,SHOTS,pageErrors} from './lib.mjs';
 export async function run(){const R=new Report('flight caller'),srv=await createServer({port:0,host:'127.0.0.1',roomOptions:{staff:false},log:()=>{}}),browser=await chromium.launch();try{
  const url=`http://127.0.0.1:${srv.port}/`,host=await browser.newPage({viewport:{width:1200,height:850}}),guest=await browser.newPage(),errors=[pageErrors(host,'prison-host'),pageErrors(guest,'prison-guest')];await host.goto(url);for(const id of ['redpanda','elephant','monkey','beaver','giraffe','penguin','zebra','meerkat','tortoise','flamingo'])await host.locator(`[data-parade-animal="${id}"]`).click();await host.selectOption('#start-at','airport');await host.click('[data-act=create]');await host.click('[data-animal=beaver]');await host.click('#animals-go');const room=[...srv.rooms.values()][0];await guest.goto(url+'?room='+room.code);await guest.click('[data-act=join-go]');await guest.click('[data-animal=elephant]');await guest.click('#animals-go');await guest.click('#lobby-ready');await host.click('#lobby-start');await waitFor(()=>room.game?.zooId==='city');let g=room.game;const [a,b]=g.activePlayers();
- await host.waitForTimeout(250);await host.keyboard.press('KeyE');await waitFor(()=>a.airportCleared&&b.airportCleared);a.x=101.5;a.y=406.5;b.x=102.5;b.y=406.5;await host.waitForTimeout(250);await host.keyboard.press('KeyE');await waitFor(()=>a.inPlane);R.ok('one boarded animal waits for the rest of the crew',room.phase==='playing');await guest.keyboard.press('KeyE');await waitFor(()=>room.phase==='complete');await waitFor(()=>host.locator('#complete.show').isVisible());R.ok('all aboard ends the city with a score and Continue',room.results.stage==='city'&&room.results.next==='takeoff'&&room.results.score.total>=0&&await host.locator('[data-act=continue]').isVisible());await host.screenshot({path:SHOTS+'/airport-chapter-score.png'});await host.click('[data-act=continue]');await waitFor(()=>room.game.flightChapter&&room.game.rescue.flight.phase==='takeoff');g=room.game;R.ok('Continue starts the separate takeoff chapter',room.phase==='playing'&&g.time<2);
+ await waitFor(()=>host.evaluate(()=>window.__bb.input.enabled));await host.keyboard.press('KeyE');await waitFor(()=>a.airportCleared&&b.airportCleared);a.x=101.5;a.y=406.5;b.x=102.5;b.y=406.5;await host.waitForTimeout(250);await host.keyboard.press('KeyE');await waitFor(()=>a.inPlane);R.ok('one boarded animal waits for the rest of the crew',room.phase==='playing');await guest.keyboard.press('KeyE');await waitFor(()=>room.phase==='complete');await waitFor(()=>host.locator('#complete.show').isVisible());R.ok('all aboard ends the city with a score and Continue',room.results.stage==='city'&&room.results.next==='takeoff'&&room.results.score.total>=0&&await host.locator('[data-act=continue]').isVisible());await host.screenshot({path:SHOTS+'/airport-chapter-score.png'});await host.click('[data-act=continue]');await waitFor(()=>room.game.flightChapter&&room.game.rescue.flight.phase==='takeoff');g=room.game;R.ok('Continue starts the separate takeoff chapter',room.phase==='playing'&&g.time<2);
  const caller=g.rescue.flight.reader===a.id?host:guest,pilot=caller===host?guest:host;await waitFor(()=>caller.locator('#caller').isVisible());R.ok('only the caller receives the procedure',await pilot.locator('#caller').isHidden());for(let i=0;i<7000&&g.phase==='play';i++){for(const p of g.activePlayers())for(const action of flightPilotActions(g,p.id))g.rescueAction(p.id,action);g.step(.05);}await waitFor(()=>room.phase==='complete');R.ok('continuous flight completes at the altitude goal',g.rescue.flight.altitude>=1000&&room.results.stage==='takeoff');
+ await waitFor(()=>host.locator('[data-act=continue]').isVisible());
+ await host.click('[data-act=continue]');
+ await waitFor(()=>room.game.zooId==='airborne',{what:'the flight continues to the Wildwing cabin'});
+ g=room.game;
+ for(const page of [host,guest])await waitFor(()=>page.evaluate(()=>window.__bb.input.enabled&&window.__bb.app.world?.snap?.obj?.stage==='airborne'));
+ R.ok('successful takeoff opens the in-flight chapter for both players',g.activePlayers().every(p=>p.location==='upper'));
+ completeTasksForTesting(g);
+ for(const [i,p] of g.activePlayers().entries())g._place(p,'upper',[15-i,36]);
+ await waitFor(()=>g.activePlayers().every(p=>g.personal(p.id).pe?.t.includes('Everyone hold')));
+ await host.keyboard.down('KeyE');
+ await waitFor(()=>g.players.get(a.id).hold?.obj==='side-door');
+ await host.waitForTimeout(1600);
+ R.ok('one prepared animal cannot open the exit alone',g.outcome===null);
+ await guest.keyboard.down('KeyE');
+ await waitFor(()=>room.phase==='complete',{what:'the two-player jump completes'});
+ await Promise.all([host.keyboard.up('KeyE'),guest.keyboard.up('KeyE')]);
+ R.ok('both animals holding E together completes the parachute escape',room.results.outcome==='escaped');
  const solo=await browser.newPage();errors.push(pageErrors(solo,'direct-takeoff'));await solo.goto(url);for(const id of ['redpanda','elephant','monkey','beaver','giraffe','penguin','zebra','meerkat','tortoise','flamingo'])await solo.locator(`[data-parade-animal="${id}"]`).click();await solo.selectOption('#start-at','takeoff');await solo.click('[data-act=solo]');await solo.click('[data-animal=beaver]');await solo.click('#animals-go');await waitFor(()=>solo.locator('#instruction-current').isVisible());R.ok('secret menu opens solo takeoff directly',await solo.locator('[data-flight-input]').count()===5);R.ok('caller and pilot have no browser errors',errors.every(e=>!e.length),errors.flat().join(' | '));
  }finally{await browser.close();await srv.close();}return R;}
 if(import.meta.url===`file://${process.argv[1]}`)run().then(r=>process.exit(r.failed?1:0),e=>{console.error(e);process.exit(1)});

@@ -1,4 +1,5 @@
-import {dist,lineOfSight,angleDiff} from './util.js';
+import {dist,lineOfSight} from './util.js';
+import {pedestrianCanSee} from './vision.js';
 export const UNIFORM_TYPES=['police','keeper'];
 export const UNIFORM_LOOKS={police:{label:'Police uniform',hat:'#243b69',shirt:'#385784',pants:'#233853'},keeper:{label:'Keeper uniform',hat:'#a99a66',shirt:'#bead7d',pants:'#63754e'}};
 const scene=p=>p.location||p.scene||'street';
@@ -8,7 +9,7 @@ export function compromiseUniform(g,type){if(!UNIFORM_TYPES.includes(type))retur
 const guardWitness=(g,p)=>g.staff.find(s=>scene(s)===scene(p)&&!s.permanentDown&&!(s.downUntil>g.time)&&(g._policeVisible?g._policeVisible(s,p):g.canSee(s,p)));
 export function uniformWitnessed(g,p){if(p.hidden||p.under)return false;
  if(guardWitness(g,p))return true;
- return (g.humans||[]).some(n=>!n.asleep&&scene(n)===scene(p)&&dist(n.x,n.y,p.x,p.y)<8&&Math.abs(angleDiff(Math.atan2(p.y-n.y,p.x-n.x),n.angle||0))<1.25&&lineOfSight(n.x,n.y,p.x,p.y,(x,y)=>g.visionBlocked(x,y)));
+ return (g.humans||[]).some(n=>scene(n)===scene(p)&&pedestrianCanSee(g,n,p));
 }
 export function uniformCrime(g,p){
  if(!p.uniform||!uniformWitnessed(g,p))return false;

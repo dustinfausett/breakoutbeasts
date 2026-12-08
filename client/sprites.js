@@ -253,23 +253,67 @@ const PENGUIN_SLIDE = {
 };
 
 const STAFF = {
-  pal: { c: '#2f6a4e', C: '#1f4a36', f: '#f0c49a', k: '#1b1410', s: '#d8b65a', S: '#a8883a', p: '#38463a', y: '#fff3a0', b: '#3a2a1a' },
+  pal: {c:'#778759',C:'#435641',f:'#e9b286',F:'#b8795c',k:'#30252a',s:'#bdac72',S:'#8b7853',p:'#4b5e4c',y:'#fff3a0',b:'#362d2b',h:'#e1cd8f'},
   rows: [
     '................',
-    '.....cccccc.....',
-    '....CccccccC....',
-    '.......CCCCCC...',
-    '.....ffffff.....',
-    '.....fkffkf.....',
-    '.....ffffff.....',
-    '....ssSssSss....',
-    '...ssssssssss...',
-    '...fsssssssssfyy',
-    '...s.ssbbsss....',
+    '......CccC......',
+    '.....CccccC.....',
+    '....CCCcCCC.....',
+    '...CcccccCCCC...',
+    '.....kffkff.....',
+    '.....kffffF.....',
+    '.....SFFfF......',
+    '....SshhSssS....',
+    '...SSsshsSySf...',
+    '...FfssssssSfyy.',
+    '....Fbbhbbb.....',
+    '.....ppppp......',
+    '.....pp.ppp.....',
+    '....bbb..bb.....',
+    '................',
+  ],
+};
+
+const POLICE = {
+  pal: {c:'#496990',C:'#253854',f:'#c99470',F:'#a36956',k:'#27242d',s:'#486489',S:'#283e61',p:'#263451',y:'#f4d582',b:'#211e2b',h:'#adc2cb'},
+  rows: [
+    '................',
+    '.....CCCCC......',
+    '....CcccccC.....',
+    '....CcccycCC....',
+    '.....CCCCCCC....',
+    '.....kffkff.....',
+    '.....kffffF.....',
+    '.....SFFfF......',
+    '....hSSsSshS....',
+    '...SsssSsysSf...',
+    '...FfshSsssSf...',
+    '....Fbbhbbb.....',
     '.....pppppp.....',
     '.....pp..pp.....',
+    '....bbb..bbb....',
+    '................',
+  ],
+};
+
+const PEDESTRIAN = {
+  pal: {c:'#50384a',C:'#382934',f:'#dfa880',F:'#b17a64',k:'#30252a',s:'#698ca0',S:'#41637b',p:'#38465b',b:'#2a242b',h:'#d6cdb1'},
+  rows: [
+    '................',
+    '......CCCC......',
+    '.....CccccC.....',
+    '.....CccccCC....',
+    '.....CcffffC....',
+    '.....CfFkff.....',
+    '......FfffF.....',
+    '......hFF.......',
+    '....SshssS......',
+    '...SSshsssSf....',
+    '...SFssssssF....',
+    '....FSSsssS.....',
+    '.....pppppp.....',
     '.....pp..pp.....',
-    '.....bb..bb.....',
+    '....bbb..bbb....',
     '................',
   ],
 };
@@ -304,11 +348,18 @@ function buildActionSprites(){
 
 export const SPRITES = {};
 
-function buildPoliceSprites(){const pal={...STAFF.pal,c:'#263d73',C:'#162647',s:'#345b91',S:'#203c68',p:'#1b2e4d',y:'#f1d270'},r=[make(STAFF.rows,pal),make(walkFrame(STAFF.rows),pal)];SPRITES.police={r,l:r.map(flip),run:{r:[...r,...r],l:[...r,...r].map(flip)}};const down=document.createElement('canvas');down.width=16;down.height=16;const ctx=down.getContext('2d');ctx.translate(16,0);ctx.rotate(Math.PI/2);ctx.drawImage(r[0],0,0);SPRITES.policeDown={r:[down],l:[flip(down)]};}
+function buildPoliceSprites(){const r=[make(POLICE.rows,POLICE.pal),make(walkFrame(POLICE.rows),POLICE.pal)];SPRITES.police={r,l:r.map(flip),run:{r:[...r,...r],l:[...r,...r].map(flip)}};const down=document.createElement('canvas');down.width=16;down.height=16;const ctx=down.getContext('2d');ctx.translate(16,0);ctx.rotate(Math.PI/2);ctx.drawImage(r[0],0,0);SPRITES.policeDown={r:[down],l:[flip(down)]};}
 
 export function buildSprites() {
   buildMonsterSprites(SPRITES,IMAGES);
   buildPoliceSprites();
+  const clothes=[['#698ca0','#41637b'],['#b98089','#794e65'],['#91a76d','#5d764b'],['#d1a870','#967151']];
+  const faces=[['#dfa880','#b17a64','#50384a'],['#ad755e','#815044','#302932'],['#efc09a','#ba846d','#9a633b'],['#c58e68','#9a604e','#473334']];
+  clothes.forEach(([s,S],i)=>{
+    const [f,F,c]=faces[i],pal={...PEDESTRIAN.pal,s,S,f,F,c};
+    const r=[make(PEDESTRIAN.rows,pal),make(walkFrame(PEDESTRIAN.rows),pal)];
+    SPRITES['pedestrian'+i]={r,l:r.map(flip)};
+  });
   if(IMAGES.actors){
     const ids=['redpanda','elephant','monkey','beaver','giraffe','penguin','zebra','meerkat','tortoise','flamingo','staff','staffDown'];
     ids.forEach((id,index)=>{

@@ -8,7 +8,7 @@ import { IMAGES, atlasDraw, objectArt, carArt } from './assets.js';
 import { SPRITES, drawTile } from './sprites.js';
 import { T, tileBlocksVision } from './shared/tiles.js';
 import { vehicleCells } from './shared/driving.js';
-import { animalCanSeeGuard } from './shared/vision.js';
+import { animalCanSeeGuard, PEDESTRIAN_VISION } from './shared/vision.js';
 import { PF, visionPolygon } from './shared/game.js';
 import { lerp, lerpAngle } from './world.js';
 import { ANIMALS } from './shared/animals.js';
@@ -278,6 +278,16 @@ export class Renderer {
     // City customers share depth sorting with animals and keepers.
     const oldHumans=new Map((sA.humans||[]).map(n=>[n.id,n]));
     const humans=(sB.humans||[]).map(n=>{const old=oldHumans.get(n.id);return old&&(old.scene||'street')===(n.scene||'street')?{...n,x:lerp(old.x,n.x,k),y:lerp(old.y,n.y,k),d:lerpAngle(old.d,n.d,k)}:n;});
+    // Fill overlapping pedestrian cones once so their opacity never stacks.
+    ctx.beginPath();
+    for (const n of humans) {
+      if (!n.scene?.startsWith('zoo') || n.asleep || !visible(n.x,n.y,PEDESTRIAN_VISION.range)) continue;
+      const poly=visionPolygon(w,n,PEDESTRIAN_VISION,16);
+      poly.forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](x*TS,y*TS));
+      ctx.closePath();
+    }
+    ctx.fillStyle='rgba(255,255,255,0.05)';
+    ctx.fill();
     // characters sorted by y
     const ents = [];
     for (const n of npcs) if(visible(n.x,n.y))ents.push({ y: n.y, draw: () => this._drawAnimal(ctx, n.a, n.x, n.y, n.f || 'down', n.mv, 0, now, { npc: true, state: n.s }) });
@@ -529,9 +539,14 @@ export class Renderer {
     let id = p.skin||p.a;
     if (!p.skin&&(p.s & PF.SHELL)) id = 'shell';
     if (!p.skin&&p.a === 'penguin' && (p.s & PF.SLIDE)) id = 'penguinSlide';
-    const face = p.f === 'left' ? 'left' : p.f === 'right' ? 'right' : (this._lastFace?.[p.id] || 'right');
+    let face = p.f === 'left' ? 'left' : p.f === 'right' ? 'right' : (this._lastFace?.[p.id] || 'right');
     this._lastFace = this._lastFace || {}; if (p.f === 'left' || p.f === 'right') this._lastFace[p.id] = p.f;
     let y = p.y;
+    if (p.da && !this.settings.reducedMotion) {
+      const beat=Math.floor(now/140)%8;
+      y-=[0,1,3,1,0,1,3,1][beat]/TS;
+      if(beat>=4)face=face==='left'?'right':'left';
+    }
     if (p.s & PF.HOP) y -= Math.abs(Math.sin(now / 120)) * 0.5;
     const blink = (p.s & PF.GRACE) && Math.floor(now / 150) % 2 === 0;
     ctx.globalAlpha = (p.s & PF.HIDDEN) ? 0.55 : blink ? 0.4 : !p.con ? 0.45 : 1;
@@ -542,6 +557,11 @@ export class Renderer {
     if(p.skin){ctx.save();ctx.translate(p.x*TS,y*TS+6);ctx.scale(.75,.75);ctx.translate(-p.x*TS,-y*TS-6);}
     this._drawAnimal(ctx, id, p.x, y, face, p.mv || (p.s & PF.SPRINT), (p.s & PF.WOBBLE) ? Math.min(1, p.wb * 1.5) : 0, now,{action:p.ba?'bite':p.mv?(p.skin?(p.s&PF.SPRINT?'run':'walk'):'run'):'walk',squash:!!(p.skin&&(p.s&(PF.SHELL|PF.SLIDE)))});
     if(p.skin)drawMonsterOutfit(ctx,p.outfit,p.x*TS,y*TS,p.uniform);else if(p.uniform)drawStaffUniform(ctx,p.a,p.uniform,p.x*TS-8,y*TS-10,face);else drawOutfit(ctx,p.a,p.outfit,p.x*TS-8,y*TS-10,16,16,face);
+    if(p.da){
+      ctx.fillStyle='#f7d684';
+      const x=Math.round(p.x*TS)+8, yNote=Math.round(y*TS)-15;
+      ctx.fillRect(x,yNote,1,5);ctx.fillRect(x-2,yNote+4,3,2);ctx.fillRect(x,yNote,3,1);
+    }
     if(p.tool){ctx.save();ctx.translate(p.x*TS+9,y*TS-7);ctx.rotate(Math.sin(now/100)*.6);ctx.fillStyle='#9fc3cc';ctx.fillRect(-1,-7,3,13);ctx.fillRect(-4,-8,9,3);ctx.fillStyle='#d49953';ctx.fillRect(-1,1,3,6);ctx.restore();}
     ctx.globalAlpha = 1;
     if(p.mu&&!objectArt(ctx,15,Math.round(p.x*TS+(face==='left'?-10:0)),Math.round(y*TS-7),10,9)){ctx.fillStyle='#aeb8b9';ctx.fillRect(p.x*TS+(face==='left'?-7:1),y*TS-5,6,4);}
@@ -554,14 +574,25 @@ export class Renderer {
   }
 
   _drawHuman(ctx,n,now){
-    ctx.save();ctx.translate(n.x*TS,n.y*TS);if(!n.asleep&&Math.cos(n.d)<0)ctx.scale(-1,1);if(n.asleep){ctx.scale(.5,.5);ctx.rotate(Math.PI/2);ctx.translate(-4,0);}const bob=n.asleep||!n.moving?0:Math.floor(now/(n.running?85:160)+n.x)%2;
-    ctx.fillStyle=['#66849e','#a17980','#7d9565','#a78d60'][n.color];ctx.fillRect(-5,-7-bob,10,9);ctx.fillStyle='#e8bd98';ctx.fillRect(-3,-13-bob,7,6);ctx.fillStyle='#493b35';ctx.fillRect(-3,-14-bob,7,2);ctx.fillStyle='#202c37';ctx.fillRect(-4,2-bob,3,5+(n.moving?bob:0));ctx.fillRect(2,2-bob,3,5-(n.moving?bob:0));ctx.fillStyle='#241e21';ctx.fillRect(1,-11-bob,1,1);ctx.fillStyle='#e3d8a6';ctx.fillRect(0,-6-bob,1,5);if(n.calling){ctx.fillStyle='#d9b67b';ctx.fillRect(7,-15,4,8);ctx.fillStyle='#8cdbdf';ctx.fillRect(8,-13,2,4);}if(n.asleep){ctx.fillStyle='#fff0bf';ctx.font='8px monospace';ctx.fillText('z',8,-8);}ctx.restore();
+    const side=Math.cos(n.d)<0?'l':'r',set=SPRITES['pedestrian'+(n.color||0)];
+    const step=n.asleep||!n.moving||this.settings.reducedMotion?0:Math.floor(now/(n.running?85:160)+n.x)%2;
+    ctx.save();
+    ctx.translate(Math.round(n.x*TS),Math.round(n.y*TS));
+    if(n.asleep){ctx.translate(-3,2);ctx.rotate(Math.PI/2);}
+    ctx.drawImage(set[side][step],-8,-14);
+    if(n.calling){
+      const x=side==='l'?-8:6;
+      ctx.fillStyle='#26303d';ctx.fillRect(x,-11,3,5);
+      ctx.fillStyle='#8cdbdf';ctx.fillRect(x+1,-10,1,3);
+    }
+    ctx.restore();
+    if(n.asleep){ctx.fillStyle='#fff0bf';ctx.font='8px monospace';ctx.fillText('z',n.x*TS+8,n.y*TS-8);}
   }
+
   _drawStaff(ctx, s, now) {
     if(s.uniformTaken){ctx.save();ctx.translate(s.x*TS,s.y*TS);if(s.s===6){ctx.scale(.5,.5);ctx.rotate(Math.PI/2);}ctx.fillStyle='#d3d1bc';ctx.fillRect(-5,-7,10,8);ctx.fillStyle='#e8bd98';ctx.fillRect(-3,-13,7,6);ctx.fillStyle='#63717b';ctx.fillRect(-4,1,3,6);ctx.fillRect(2,1,3,6);ctx.restore();return;}
     if(s.s===6){const image=(s.police?SPRITES.policeDown:SPRITES.staffDown).r[0];ctx.drawImage(image,s.x*TS-8,s.y*TS-7,16,11);return;}
     this._drawAnimal(ctx,s.police?'police':'staff',s.x,s.y,Math.cos(s.d)<0?'left':'right',s.mv,0,now,{action:s.s===2?'run':'walk'});
-    if(s.police){ctx.fillStyle='#253f79';ctx.fillRect(s.x*TS-6,s.y*TS-11,12,4);ctx.fillStyle='#ffe486';ctx.fillRect(s.x*TS-1,s.y*TS-3,3,3);}
   }
 
   _drawLighting(players, staff, toS, now) {

@@ -12,3 +12,44 @@ test('opening the vault replaces the bite alarm with a full thirty seconds and c
 test('a later bank bite cannot restart or lengthen an active vault response',()=>{const {g,p}=fixture();g.bankAlarmTriggered=true;g.openGate(g.gate('city-vault'));g._callControl(30,'police');advance(g,12);g._bite(p);assert.ok(g.controlAlarm<18.1&&g.controlAlarm>17.9);assert.equal(g.controlKind,'police');assert.equal(g.localControl.length,0);advance(g,17.9);assert.equal(inside(g).length,0);});
 test('the bank gets its own full bite timer rather than inheriting an older alarm from elsewhere',()=>{const {g,p}=fixture();g._callControl(8);g._bite(p);assert.equal(g.controlAlarm,120);advance(g,13);assert.equal(inside(g).length,0);assert.equal(g.controlArrived,false);});
 test('other locations keep their existing neighborhood response',()=>{const {g,p,n}=fixture();p.location='hardware';p.x=42.7;p.y=153.5;n.scene='hardware';n.x=43.5;n.y=153.5;g._bite(p);assert.equal(g.localControl.length,1);advance(g,12.1);assert.ok(g.staff.some(s=>s.animalControl&&s.scene==='hardware'));assert.equal(inside(g).length,0);});
+
+test('two uninterrupted minutes of vacancy clear the bank and rearm the open vault for repeat visits',()=>{
+ const {g,p}=fixture();
+ g.humans=[];
+ g.openGate(g.gate('city-vault'));
+ g.bankAlarmTriggered=true;
+ g._callControl(30,'police');
+ g._stepCity(30);
+ assert.equal(inside(g).length,2);
+ p.location='street';
+ g._stepCity(119);
+ p.location='bank';
+ g._stepCity(1);
+ assert.equal(inside(g).length,2);
+ p.location='street';
+ g._stepCity(119.95);
+ assert.equal(inside(g).length,2);
+ g._stepCity(.05);
+ assert.equal(inside(g).length,0);
+ assert.equal(g.gate('city-vault').state,1);
+ assert.equal(g.controlAlarm,null);
+ for(let visit=0;visit<2;visit++){
+  p.location='bank';p.x=20.5;p.y=143.5;
+  g._stepCity(.05);
+  assert.equal(g.controlAlarm,null);
+  p.x=27.5;p.y=138.5;
+  g._stepCity(.05);
+  assert.equal(g.controlAlarm,20);
+  assert.equal(g.controlLimit,20);
+  g._stepCity(19.95);
+  assert.equal(inside(g).length,0);
+  g._stepCity(.05);
+  const [x,y]=g.zoo.interiors.bank.exit;
+  assert.deepEqual(inside(g).map(s=>[Math.floor(s.x),Math.floor(s.y)]),[[x,y],[x+1,y]]);
+  assert.ok(inside(g).every(s=>g._staffPass(Math.floor(s.x),Math.floor(s.y))));
+  p.location='street';
+  g._stepCity(120);
+  assert.equal(inside(g).length,0);
+  assert.equal(g.gate('city-vault').state,1);
+ }
+});

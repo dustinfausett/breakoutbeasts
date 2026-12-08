@@ -198,9 +198,10 @@ export class AirborneGame extends Game {
       }
     }
     const start=[p.x,p.y];
+    const deck=p.location;
     super._stepPlayer(p,dt);
-    if(p.airDrag&&p.moving){
-      // Transport sets a steady pace for the entire team pulling the load.
+    if(p.airDrag&&p.moving&&p.location===deck){
+      // Transport handles walking on the same deck. Keep the landing after a deck change.
       [p.x,p.y]=start;p.safe=start;p.moving=false;
     }
   }

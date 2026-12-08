@@ -848,12 +848,24 @@ directly from the starting chapter menu.
 
 Hold **E** at seated passengers to pickpocket them. An empty passenger seat can
 hide an animal until it moves. A reported theft reveals the undercover air
-marshal, who can lock discovered animals in the cargo cage. The stairs at the
-rear of the cabin lead to the cage, luggage disguises, a workbench, replica
-supplies, and parachutes.
+marshal. Use the rear stairs to reach the cargo hold. Search its luggage for an
+outfit that fits your animal or for the flashlight. Press **Space** to switch
+the flashlight on or off.
 
-Build a replica for every animal and leave it in that animal’s numbered cockpit
-seat. Each animal takes and then wears a parachute. Use the cockpit consoles in
-order to set the autopilot. When the checklist is complete, the whole crew
-gathers at the rear side door and holds **E** together. Opening it prematurely
-ends the round. **Retry** returns the crew to the cockpit with fresh objectives.
+Each replica needs fasteners from a passenger's pocket, stuffing from cargo
+luggage, and fabric from under a seat. A solo player collects all three. A
+two-animal crew shares them, and larger crews need three different collectors
+per replica. The collectors gather and hold **E** together. Crews of one to
+three can work on one replica at a time, crews of four to six can work on two,
+and crews of seven or eight can work on three. Hold **B** and move to drag each
+finished replica through the cockpit doorway and into its numbered seat. Use
+the cockpit consoles in order to engage autopilot.
+
+Take parachutes from the cargo locker. Put one on yourself and attach a spare
+to each cage. There are one to four cages based on crew size. Hold **B** to drag
+a cage and pull together to move it faster.
+
+Hold **E** to open the rear side door. Walk a cage to the open door to send it
+out automatically. Each cage needs its own parachute to land safely. At the
+door, press **E** again when you're ready to jump. If you jump without a
+parachute, you can choose an available animal and rejoin the same flight.

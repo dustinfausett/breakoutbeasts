@@ -205,7 +205,7 @@ export class Room {
         if (!this.game || this.phase !== 'playing') return;
         let q = this.queues.get(pid);
         if (!q) { q = []; this.queues.set(pid, q); }
-        q.push({ mx: +msg.mx || 0, my: +msg.my || 0, sp: !!msg.sp, e: !!msg.e, b:!!msg.b,run:!!msg.run, seq: +msg.s || 0 });
+        q.push({ mx: +msg.mx || 0, my: +msg.my || 0, sp: !!msg.sp, e: !!msg.e, b:!!msg.b,run:!!msg.run, seq: +msg.s || 0,viewW:msg.viewW,viewH:msg.viewH,viewHard:msg.viewHard });
         if(q.length>1){const a=q.at(-2),b=q.at(-1);if(a.e===b.e&&a.b===b.b&&a.sp===b.sp)q.splice(q.length-2,1);}
         while (q.length > 4) q.shift();
         break;

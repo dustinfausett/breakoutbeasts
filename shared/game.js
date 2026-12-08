@@ -7,7 +7,7 @@ import {freeDigTarget,digAction,finishGroundDig,smashTarget,finishTerrainHit,ref
 // Authoritative game simulation for one mission. Runs on the server for online rooms and in the
 // browser for solo play, so both modes share exactly the same rules.
 
-import {stepDances} from './dance.js';
+import {stepDances,stepDanceGuard} from './dance.js';
 import { makeKeepers, zooKeeperCount } from './staff.js';
 import { initControlRoom, controlPublic, controlPersonal, enterControlRoom, controlAction, stepControlRoom } from './control-room.js';
 import { T, tileBlocksVision, animalCanEnter, staffCanEnter, npcCanEnter, crateCanEnter, DIRS, DIR_LIST } from './tiles.js';
@@ -219,6 +219,9 @@ export class Game {
     const mx = Number.isFinite(inp.mx) ? Math.max(-1, Math.min(1, inp.mx)) : 0;
     const my = Number.isFinite(inp.my) ? Math.max(-1, Math.min(1, inp.my)) : 0;
     p.input = { mx, my, sp: !!inp.sp, e: !!inp.e, b:!!inp.b,run:!!inp.run };
+    if(inp.b&&Number.isFinite(inp.viewW)&&Number.isFinite(inp.viewH)){
+      p.input.danceView={width:Math.max(1,Math.min(128,inp.viewW)),height:Math.max(1,Math.min(128,inp.viewH)),hard:!!inp.viewHard};
+    }
     if (Number.isFinite(inp.seq)) p.lastSeq = inp.seq;
   }
 
@@ -235,7 +238,7 @@ export class Game {
   removePlayer(pid) {
     const p = this.players.get(pid);
     if (!p || !p.active) return;
-    stopDragging(this,p);this._dropCarry(p);
+    stopDragging(this,p);this._dropCarry(p);this._confiscateStaffKeys(p);
     p.active = false; p.hold = null; p.shell = false;
     const part = this.parts.find((pt) => pt.pid === pid && !pt.inserted);
     if (part) {
@@ -269,7 +272,7 @@ export class Game {
     ensureCellBins(this);pauseDraggedStaff(this,dt);
     this.time += dt; this.tick++;
     for (const pid of this.order) this._stepPlayer(this.players.get(pid), dt);
-    stepDances(this,dt);
+    stepDances(this);
     stepCaptureCalm(this,dt);
     this._stepGates(dt);
     this._stepParts();
@@ -337,7 +340,7 @@ export class Game {
 
     if (!p.hold&&p.dragging==null) {
       if (spEdge) this._useAbility(p);
-      if (eEdge || (inp.e && this.staff.some(s=>this._canSteal(p,s)))) this._interact(p);
+      if (eEdge || (inp.e && this.staff.some(s=>this._canSteal(p,s)))) this._interact(p,!eEdge);
     }
 
     // movement
@@ -451,10 +454,7 @@ export class Game {
         if (gate && !gate.state && gate.tiles.some(([x,y]) => dist(p.x,p.y,x+.5,y+.5)<1.65)) this._ramGate(p,gate);
       } else if (h.kind === 'steal') {
         const s = this.staff.find(s => s.id === h.staff);
-        if (s && this._canSteal(p, s)) {
-          this._takeStaffKeys(p,s);
-          this.emit({ k: 'msg', pid: p.id, text: this.zooId==='parking'?'Key fob stolen! Unlock flashes your car’s lights. Panic sounds its alarm.':'Key stolen! Reuse it at enclosure locks until you are captured.' });
-        }
+        if (s && this._canSteal(p,s)) this._takeStaffKeys(p,s);
       } else if (h.kind === 'craft') {
         const o = this.obj(h.obj);
         if (o) this._finishCraft(p, o);
@@ -627,6 +627,14 @@ export class Game {
     const cell=cellTarget(this,p);if(cell)return cell;
     if(p.dragging!=null)return {text:'Hold Bite and move to drag; release to let go',idle:true};
     if (p.capturedT > 0 || p.under || p.hop || p.slide) return null;
+    const target=this._worldInteractTarget(p);
+    if(target?.run)return target;
+    return this._theftTarget(p)||target;
+  }
+
+  _theftTarget(p){return uniformTarget(this,p)||this._staffKeyTarget(p);}
+
+  _worldInteractTarget(p,range=INTERACT_RANGE){
     const [px, py] = this.ptile(p);
     if(p.muzzled){
       const friend=this.npcs.find(n=>n.state==='free' && dist(p.x,p.y,n.x,n.y)<1.35 &&
@@ -635,9 +643,6 @@ export class Game {
         p.hold={kind:'muzzleHelp',btn:'e',npcEnc:friend.enc,t:0,need:2.5};
       }};
     }
-    const uniform=uniformTarget(this,p);if(uniform)return uniform;
-    const guard = this.staff.find(s => this._canSteal(p, s));
-    if (guard) return { text: 'Hold E to steal a cage key from behind', run: () => { p.hold = { kind: 'steal', btn: 'e', staff: guard.id, t: 0, need: .9 }; } };
     // Wading and reaching are natural movement interactions; Space throws the voice.
     if(p.animal==='flamingo'){
       const [dx,dy]=DIRS[p.face];
@@ -658,15 +663,18 @@ export class Game {
     // Assigned door stands must stay usable beside courtyard props.
     const door=this.objects.find(o=>o.kind==='controlDoor'&&o.stand?.[0]===px&&o.stand?.[1]===py);
     if(door)return this._objectInteraction(p,door);
-    // nearest object
-    let best = null, bd = INTERACT_RANGE;
-    for (const o of this.objects) {
-      const d = dist(p.x, p.y, o.x + 0.5, o.y + 0.5);
-      if (d < bd) { bd = d; best = o; }
+    const nearby=[];
+    for(const o of this.objects){
+      if(this.zooId==='city'&&o.kind==='vehicle')continue;
+      const distance=dist(p.x,p.y,o.x+.5,o.y+.5);
+      if(distance<range)nearby.push({o,distance});
     }
-    if (best) {
-      const r = this._objectInteraction(p, best);
-      if (r) return r;
+    nearby.sort((a,b)=>a.distance-b.distance);
+    let hint=null;
+    for(const {o} of nearby){
+      const target=this._objectInteraction(p,o);
+      if(target?.run)return target;
+      hint??=target;
     }
     // elephant trunk pull
     if (p.animal === 'elephant') {
@@ -678,10 +686,10 @@ export class Game {
         if (crateCanEnter(this.tileAt(px, py)) && canOccupy(this, 'elephant', bx + 0.5, by + 0.5, null)) {
           return { text: 'Pull crate with trunk', run: () => { c.x = px; c.y = py; p.x = bx + 0.5; p.y = by + 0.5; p.face = d; this.rebuildBlock(); this.emit({ k: 'push', x: px, y: py }); } };
         }
-        return { text: 'No room to pull', idle: true };
+        return hint||{ text: 'No room to pull', idle: true };
       }
     }
-    return null;
+    return hint;
   }
 
   _objectInteraction(p, o) {
@@ -760,10 +768,10 @@ export class Game {
     return null;
   }
 
-  _interact(p) {
+  _interact(p,continueSteal=false) {
     if (p.shell) { this.msg(p, 'Pop out of your shell first (Space)'); return; }
     const t = this.interactTarget(p);
-    if (!t) return;
+    if (!t || (continueSteal && !t.repeatSteal)) return;
     if (t.run) t.run(); else if (t.idle) this.msg(p, t.text);
   }
 
@@ -926,12 +934,41 @@ export class Game {
   }
 
   uniformAction(pid,msg){uniformAction(this,pid,msg);}
-  _takeStaffKeys(p,s){p.cageKeys=1;s.keysLooted=true;s.keyCool=this.time+12;this.emit({k:'keystolen',pid:p.id,staff:s.id});}
+  _staffKeyTarget(p) {
+    const guard=this.staff.find(s=>this._canSteal(p,s));
+    if(!guard)return null;
+    const hasCarFob=guard.police&&guard.carId;
+    const label=hasCarFob?'police car keys':this.zooId==='parking'?'car keys':'cage keys';
+    return {text:`Hold E: steal ${label} from behind`,repeatSteal:true,run:()=>{
+      p.hold={kind:'steal',btn:'e',staff:guard.id,t:0,need:hasCarFob?1.1:.9};
+    }};
+  }
+
+  _takeStaffKeys(p,s) {
+    if(s.keysLooted)return;
+    s.keysLooted=true;
+    s.keyHolder=p.id;
+    p.cageKeys=1;
+    this.emit({k:'keystolen',pid:p.id,staff:s.id});
+    this.msg(p,this.zooId==='parking'?'Key fob stolen! Unlock flashes your car’s lights. Panic sounds its alarm.':'Zoo keys stolen! They open enclosure locks.');
+  }
+
+  _confiscateStaffKeys(p) {
+    p.cageKeys=0;
+    p.staffKeys=[];
+    for(const s of this.staff)if(s.keyHolder===p.id){
+      s.keysLooted=false;
+      s.keyHolder=null;
+    }
+  }
+
   _canSteal(p,s) {
-    const unconscious=(s.downUntil||0)>this.time;
-    return p.active && !p.inControlRoom && !p.cageKeys && p.capturedT<=0 && !p.under && !p.hop && !p.shell && dist(p.x,p.y,s.x,s.y)<1.9 &&
-      (unconscious || Math.abs(angleDiff(Math.atan2(p.y-s.y,p.x-s.x),s.dir))>Math.PI/2) &&
-      !this.staff.some(g=>this.canSee(g,p)) && this.time >= (s.keyCool || 0) && (unconscious || s.state !== 'chase') &&
+    const unconscious=s.permanentDown||s.downUntil>this.time;
+    return !s.keysLooted&&!s.inCar&&p.active&&p.connected&&!p.caged&&!p.inVehicle&&!p.inPlane&&
+      !p.inControlRoom&&p.capturedT<=0&&!p.under&&!p.hop&&!p.slide&&!p.shell&&p.dragging==null&&
+      (p.location||'street')===(s.scene||'street')&&dist(p.x,p.y,s.x,s.y)<1.9&&
+      (unconscious||s.state!=='chase'&&Math.abs(angleDiff(Math.atan2(p.y-s.y,p.x-s.x),s.dir))>Math.PI/2)&&
+      (unconscious||!this.staff.some(g=>!g.permanentDown&&!(g.downUntil>this.time)&&this.canSee(g,p)))&&
       lineOfSight(s.x,s.y,p.x,p.y,(x,y)=>this.visionBlocked(x,y));
   }
 
@@ -1097,6 +1134,7 @@ export class Game {
 
   _stepStaff(s, dt) {
     const cfg = staffProfile(this.zoo.staff, this.time < this.alertUntil?(this.alertScale??1):0);
+    const watchingDance=stepDanceGuard(this,s,dt);
     if(s.downUntil>this.time){s.state='unconscious';return;}
     if(s.state==='unconscious'){s.state='return';s.path=null;}
     for (const g of this.gates) {
@@ -1151,6 +1189,11 @@ export class Game {
     }
 
     if (s.state === 'investigate') {
+      if(watchingDance){
+        const p=s.danceWatch.dancer;
+        s.dir=Math.atan2(p.y-s.y,p.x-s.x);
+        return;
+      }
       if (!s.goal) { s.state = 'return'; s.path = null; return; }
       if (!s.path) s.path = bfs(this.w, this.h, Math.floor(s.x), Math.floor(s.y), s.goal, (x, y) => this._staffPass(x, y), 6000) || [];
       if (s.path.length) this._followPath(s, cfg.investigateSpeed * dt);
@@ -1211,7 +1254,7 @@ export class Game {
   _capture(s, p) {
     if(p.uniform)compromiseUniform(this,p.uniform);
     stopDragging(this,p);
-    p.cageKeys=0;p.inControlRoom=false;
+    this._confiscateStaffKeys(p);p.inControlRoom=false;
     p.teamCaptive=true;p.capturedT = 1.1;
     p.hold = null; p.slide = null; p.shell = false; p.sprintT = 0;p.digChoice=null;p.digTarget=null;p.running=false;
     this._dropCarry(p);
@@ -1261,7 +1304,7 @@ export class Game {
 
   _returnToEnclosure(p) {
     stopDragging(this,p);
-    p.cageKeys=0;p.inControlRoom=false;
+    this._confiscateStaffKeys(p);p.inControlRoom=false;
     p.capturedT=0;
     const e = this.zoo.enclosures[p.enc];
     this._resetEnclosure(p.enc);

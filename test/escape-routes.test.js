@@ -46,7 +46,7 @@ test('steal a key from behind, spend it at a locked cage, and reject a watched t
  const lock=g.obj(g.zoo.enclosures.find(e=>e.animal==='zebra').keeper);
  assert.equal(g._objectInteraction(p,lock).idle,true,'no key means no switch shortcut');
  g._interact(p);for(let i=0;i<22;i++)if(p.hold)g._continueHold(p,{e:true},TICK);
- assert.equal(p.cageKeys,1);assert.equal(g._canSteal(p,s),false,'key theft has a replenishment delay');
+ assert.equal(p.cageKeys,1);assert.equal(g._canSteal(p,s),false,'a guard no longer carries the stolen keys');
  p.x=lock.x+1.5;p.y=lock.y+.5;g._interact(p);for(let i=0;i<22;i++)if(p.hold)g._continueHold(p,{e:true},TICK);
  assert.equal(p.cageKeys,1);assert.equal(g.gate(lock.action.open).state,1);
 });

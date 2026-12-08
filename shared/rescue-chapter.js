@@ -9,7 +9,7 @@ import {RESCUE_SPECIES,RESCUE_NAMES,RESCUE_SCENES,PLANE_JOBS} from './rescue-dat
 import {dist,bfs,lineOfSight} from './util.js';
 import {pedestrianCanSee} from './vision.js';
 import {DIRS,staffCanEnter} from './tiles.js';
-import {makeKeepers,zooKeeperCount} from './staff.js';
+import {makeKeepers,zooKeeperCount,hasStaffKey,staffKeyLabel} from './staff.js';
 import {CLOTHES,isDisguised,disguiseSignature} from './wardrobe.js';
 export const isRescueScene=scene=>RESCUE_SCENES.includes(scene);
 const fingerprint=disguiseSignature;
@@ -17,6 +17,7 @@ const insideRescue=(g,p)=>p.location==='zoo'&&g.inRect(p.x,p.y,g.zoo.rescueDistr
 const allCaptured=g=>g.activePlayers().length>0&&g.activePlayers().every(p=>(p.caged&&p.cageDistrict==='rescue'||insideRescue(g,p))&&p.capturedT<=0);
 const near=(g,p,o,r=1.8)=>dist(p.x,p.y,o.x+.5,o.y+.5)<r;
 const active=g=>g.activePlayers();
+const needsCageKey=(g,a)=>a.mechanism==='key'||(a.scene==='control'&&g.scoreLog.staffEnabled);
 export function initRescue(g,staff=true){
  const d=g.zoo.rescueDistrict;
  g.rescue={animals:d.cages.map(c=>({...c,x:c.home[0]+.5,y:c.home[1]+.5,state:'caged',path:null,face:'right',moving:false})),fuses:new Set(),inserted:new Set(),teamTimers:{},panels:{},signal:false,reports:[],wanted:new Set(),description:'',cageProgress:0,roster:active(g).map(p=>p.id).join('|'),flight:{aboard:new Set(),values:{},travel:0,x:116,y:397,phase:'boarding'}};
@@ -55,7 +56,7 @@ export function rescueObject(g,p,o){
   const a=g.rescue.animals.find(a=>a.id===o.cage),owner=active(g).find(q=>g.order.indexOf(q.id)===o.index);if(a.state!=='caged')return {text:'This habitat is already open',idle:true};if(owner?.id!==p.id)return {text:owner?`${owner.name} must operate this handle`:'Spare handle',idle:true};if(a.species==='gorilla'&&!hasTool(p))return {text:'Buy a tool from Beaver Hardware before working on this habitat',idle:true};if(!powerDone(g))return {text:'Connect every habitat relay first',idle:true};const tool=a.species==='gorilla'?TOOLS.find(t=>p.tools?.includes(t.id)):null;return {text:tool?`Hold E: use ${tool.name} to ${tool.action}`:'Hold E: all teammates operate their habitat lever',run:()=>{p.hold={kind:'rescueTeam',btn:'e',obj:o.id,cage:o.cage,tool:tool?.id,t:0,need:Infinity};}};
  }
  if(o.kind==='rescueLock'){
-  const a=g.rescue.animals.find(a=>a.id===o.cage);if(a.state!=='caged')return {text:'This animal is already free',idle:true};if(a.mechanism==='team')return {text:'Each teammate must hold their numbered habitat handle together',idle:true};if(a.mechanism==='power'&&!powerDone(g))return {text:'Restore power with one relay per teammate',idle:true};if(a.mechanism==='signal'&&!g.rescue.signal)return {text:'Complete the team signal-house consoles first',idle:true};if(a.mechanism==='key'&&!p.cageKeys)return {text:'Steal a reusable key from a zoo keeper first',idle:true};const food=a.species==='lion'?FOOD.find(f=>p.food?.[f.id]>0):null;if(a.species==='lion'&&!food)return {text:'Get food from Acorn Groceries to lure the lion outside',idle:true};return {text:food?`Hold E: lure the lion with ${food.name}`:`Hold E: release the ${a.species}`,run:()=>{p.hold={kind:'rescueUnlock',btn:'e',obj:o.id,cage:a.id,food:food?.id,t:0,need:1.4};}};
+  const a=g.rescue.animals.find(a=>a.id===o.cage);if(a.state!=='caged')return {text:'This animal is already free',idle:true};if(a.mechanism==='team')return {text:'Each teammate must hold their numbered habitat handle together',idle:true};if(a.mechanism==='power'&&!powerDone(g))return {text:'Restore power with one relay per teammate',idle:true};if(a.mechanism==='signal'&&!g.rescue.signal)return {text:'Complete the team signal-house consoles first',idle:true};if(needsCageKey(g,a)&&!hasStaffKey(p,a.scene))return {text:`Find keys from a keeper at ${staffKeyLabel(a.scene)}`,idle:true};const food=a.species==='lion'?FOOD.find(f=>p.food?.[f.id]>0):null;if(a.species==='lion'&&!food)return {text:'Get food from Acorn Groceries to lure the lion outside',idle:true};return {text:food?`Hold E: lure the lion with ${food.name}`:`Hold E: release the ${a.species}`,run:()=>{p.hold={kind:'rescueUnlock',btn:'e',obj:o.id,cage:a.id,food:food?.id,t:0,need:1.4};}};
  }
  if(o.kind==='rescuePanel'){
   if(g.rescue.signal)return {text:'Habitat signal network is online',idle:true};if(!powerDone(g))return {text:'Connect every habitat relay first',idle:true};if(active(g).some(q=>q.id!==p.id&&q.chapterStation===o.index))return {text:'This station is occupied; choose another',idle:true};return {text:'Enter this signal-house station',run:()=>{p.chapterStation=o.index;p.hold=null;if(!g.rescue.panelPhase){g.rescue.panelPhase='waiting';g.rescue.panelRemaining=180;routeClues(g);}}};
@@ -85,7 +86,7 @@ export function rescueHold(g,p,inp,dt){
  h.t+=dt;if(h.t<h.need)return true;p.hold=null;
  if(h.kind==='rescueFuse'){g.rescue.fuses.add(p.id);o.state=1;}
  if(h.kind==='rescueInsert'&&g.rescue.fuses.has(p.id)){g.rescue.inserted.add(p.id);o.state=g.rescue.inserted.size;g.emit({k:'relayconnected',pid:p.id});}
- if(h.kind==='rescueUnlock'){const a=g.rescue.animals.find(a=>a.id===h.cage);if(a.state==='caged'){if(a.species==='lion'){if(!h.food||!(p.food?.[h.food]>0))return true;p.food[h.food]--;a.luredWith=h.food;}report(g,p);freeAnimal(g,a,a.species==='lion'?[Math.floor(p.x),Math.floor(p.y)]:null,[p.id]);}}
+ if(h.kind==='rescueUnlock'){const a=g.rescue.animals.find(a=>a.id===h.cage);if(a.scene===p.location&&a.state==='caged'&&(!needsCageKey(g,a)||hasStaffKey(p,a.scene))){if(a.species==='lion'){if(!h.food||!(p.food?.[h.food]>0))return true;p.food[h.food]--;a.luredWith=h.food;}report(g,p);freeAnimal(g,a,a.species==='lion'?[Math.floor(p.x),Math.floor(p.y)]:null,[p.id]);}}
  return true;
 }
 export function rescueReturn(g,p){
@@ -122,7 +123,7 @@ export function stepRescue(g,dt){
  }
  stepRunway(g,dt);
 }
-export function rescuePublic(g){const r=g.rescue;if(!r)return null;return {animals:r.animals.map(a=>({id:a.id,species:a.species,mechanism:a.mechanism,scene:a.scene,location:a.location||a.scene,x:a.x,y:a.y,state:a.state,face:a.face,moving:a.moving})),freed:r.animals.filter(a=>a.state==='escaped').length,total:r.animals.length,power:{done:powerDone(g),inserted:active(g).filter(p=>r.inserted.has(p.id)).length,need:active(g).length,team:active(g).map(p=>({id:p.id,name:p.name,index:g.order.indexOf(p.id),collected:r.fuses.has(p.id),inserted:r.inserted.has(p.id)}))},signal:r.signal,description:r.description,holding:{captured:active(g).filter(p=>p.caged&&p.cageDistrict==='rescue').length,progress:r.cageProgress},flight:{x:r.flight.x,y:r.flight.y,phase:r.flight.phase,progress:Math.min(1,r.flight.travel/44),aboard:active(g).filter(p=>p.inPlane).length,need:active(g).length},cages:r.animals.map(a=>({id:a.id,mechanism:a.mechanism,scene:a.scene,state:a.state}))};}
+export function rescuePublic(g){const r=g.rescue;if(!r)return null;return {animals:r.animals.map(a=>({id:a.id,species:a.species,mechanism:a.mechanism,requiresKey:needsCageKey(g,a),scene:a.scene,location:a.location||a.scene,x:a.x,y:a.y,state:a.state,face:a.face,moving:a.moving})),freed:r.animals.filter(a=>a.state==='escaped').length,total:r.animals.length,power:{done:powerDone(g),inserted:active(g).filter(p=>r.inserted.has(p.id)).length,need:active(g).length,team:active(g).map(p=>({id:p.id,name:p.name,index:g.order.indexOf(p.id),collected:r.fuses.has(p.id),inserted:r.inserted.has(p.id)}))},signal:r.signal,description:r.description,holding:{captured:active(g).filter(p=>p.caged&&p.cageDistrict==='rescue').length,progress:r.cageProgress},flight:{x:r.flight.x,y:r.flight.y,phase:r.flight.phase,progress:Math.min(1,r.flight.travel/44),aboard:active(g).filter(p=>p.inPlane).length,need:active(g).length},cages:r.animals.map(a=>({id:a.id,mechanism:a.mechanism,scene:a.scene,state:a.state}))};}
 export function rescuePersonal(g,p){const r=g.rescue;if(!r)return {};
  const result={};if(p.inPlane)result.flight={...rescuePublic(g).flight,...flightPersonal(g,p)};
  if(p.chapterStation!=null){const panel=r.panels[p.id],target=active(g).find(q=>r.panels[q.id]?.done<5&&r.panels[q.id]?.reader===p.id),other=target?r.panels[target.id]:null,t=other?.tasks[other.done],c=t?other.controls[t.control]:null;result.control={district:true,phase:r.panelPhase,remaining:r.panelRemaining,limit:180,powered:panel.powered,done:panel.done,controls:panel.controls,ready:active(g).every(q=>q.connected&&q.chapterStation!=null),paused:active(g).some(q=>!q.connected),team:active(g).map(q=>({id:q.id,name:q.name,inside:q.chapterStation!=null,powered:r.panels[q.id].powered,done:r.panels[q.id].done})),instruction:t?{target:target.id,index:other.done,control:t.control,value:t.value,text:stationInstruction(c,t.value)}:{text:''}};}

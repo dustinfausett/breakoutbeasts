@@ -1,4 +1,5 @@
-import {dist} from './util.js';
+import {angleDiff,dist} from './util.js';
+import {hasStaffKey} from './staff.js';
 const idle=()=>({mx:0,my:0,e:false,sp:false});
 export function campaignDestination(v){const r=v.rescue;if(!r)return null;if(!v.me.tools?.length)return v.me.money<50?'Cedar Bank':'Beaver Hardware';if(r.animals.some(a=>a.species==='lion'&&a.state==='caged')&&!Object.values(v.me.food||{}).some(n=>n>0))return v.me.money<20?'Cedar Bank':'Acorn Groceries';const next=r.animals.find(a=>a.state!=='escaped');return !next?'Wildwing Airport':next.scene==='control'?'Animal Control':next.scene==='petstore'?'Paws & Whiskers Pet Store':'Northgate Zoo';}
 export function rescueBot(bot,v,dt){
@@ -25,6 +26,21 @@ export function rescueBot(bot,v,dt){
  if(!mine.inserted){if(!mine.collected){const target=mine.index<4?'zoo':mine.index<6?'zooUpper':'zooPavilion';return scene(target)||use('rescue-fuse-'+mine.index);}return scene('zoo')||use('rescue-generator');}
  if(!r.power.done)return idle();
  if(!r.signal){return scene('zooControl')||use('rescue-panel-'+mine.index);}
- const a=r.animals.find(a=>a.state==='caged');if(a){if(a.mechanism==='key'&&!v.me.keys)return null;return scene(a.scene)||use(a.mechanism==='team'?`team-${a.id}-${mine.index}`:'release-'+a.id);}
+ const a=r.animals.find(a=>a.state==='caged');
+ if(a){
+  const travel=scene(a.scene);
+  if(travel)return travel;
+  if(a.requiresKey&&!hasStaffKey({staffKeys:v.me.staffKeys,cageKeys:v.me.keys},a.scene)){
+   const guard=v.staff.filter(s=>s.scene===a.scene&&!s.keysLooted&&!s.inCar)
+    .sort((s,t)=>dist(v.me.x,v.me.y,s.x,s.y)-dist(v.me.x,v.me.y,t.x,t.y))[0];
+   if(!guard)return idle();
+   const x=guard.x-Math.cos(guard.d)*1.3,y=guard.y-Math.sin(guard.d)*1.3;
+   if(dist(v.me.x,v.me.y,guard.x,guard.y)<1.8&&(guard.s===6||
+     Math.abs(angleDiff(Math.atan2(v.me.y-guard.y,v.me.x-guard.x),guard.d))>Math.PI/2))return {...idle(),e:true};
+   bot.setScript('campaign-guard-key',[{go:[Math.floor(x),Math.floor(y)]}]);
+   return bot._runStep(v,dt)||idle();
+  }
+  return use(a.mechanism==='team'?`team-${a.id}-${mine.index}`:'release-'+a.id);
+ }
  if(r.freed!==r.total)return idle();if(!v.me.airportPaid&&v.me.money<100)return scene('bank')||use('vault-cash');return scene('airport')||use(v.me.airportCleared?'board-plane':'airport-security');
 }

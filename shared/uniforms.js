@@ -18,7 +18,7 @@ export function uniformCrime(g,p){
  return true;
 }
 // Recheck visible escape work throughout a hold, including when a guard walks into view.
-const suspiciousHolds=new Set(['lever','crank','ram','chew','dig','groundDig','terrainHit','craft','steal','key','muzzleHelp','cageWall','rescueBrace','rescueUnlock','rescueTeam','rescueInsert','rescueFuse','cityVault','vaultCash','cityRam','cityCarKey','policeKeys','citySteal','uniformKeys','uniformWallet','uniformLoot','prisonLock']);
+const suspiciousHolds=new Set(['lever','crank','ram','chew','dig','groundDig','terrainHit','craft','steal','key','muzzleHelp','cageWall','rescueBrace','rescueUnlock','rescueTeam','rescueInsert','rescueFuse','cityVault','vaultCash','cityRam','cityCarKey','citySteal','uniformKeys','uniformWallet','uniformLoot','prisonLock']);
 export function uniformHoldCrime(g,p,inp){const h=p.hold;if(p.uniform&&h&&suspiciousHolds.has(h.kind)&&(h.btn==='sp'?inp.sp:h.btn==='b'?inp.b:inp.e))uniformCrime(g,p);}
 export function wearUniform(g,p,type){if(type==null){p.uniform=null;p.uniformCompromised=false;p.disguiseBlown=false;return true;}if(!UNIFORM_TYPES.includes(type)||!p.uniformsOwned?.includes(type))return false;p.uniform=type;p.uniformCompromised=!!g.uniforms?.compromised[type];p.disguiseBlown=false;return true;}
 export function uniformAction(g,pid,msg){const p=g.players.get(pid);if(!p?.active||!p.connected||p.capturedT>0||p.caged||p.inPlane||p.inControlRoom||p.chapterStation!=null||p.arcade||p.inVehicle)return;if(msg.op==='wear')wearUniform(g,p,msg.uniform);}

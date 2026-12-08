@@ -45,6 +45,10 @@ export class Renderer {
     this.light.width = Math.ceil(W / 2); this.light.height = Math.ceil(H / 2);
   }
 
+  danceView() {
+    return {viewW:this.canvas.width/(this.scale*TS),viewH:this.canvas.height/(this.scale*TS),viewHard:this.settings.hard};
+  }
+
   setWorld(world) {
     this.world=world;this._setMapArea(world.zoo.id==='city'?[0,0,159,127]:[0,0,world.w-1,world.h-1]);
     this.fx=[];this.bubbles=[];

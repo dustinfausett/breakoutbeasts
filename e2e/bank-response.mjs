@@ -42,6 +42,18 @@ export async function run(){
   R.ok('holding B distracts a pedestrian and shows dancing in the online snapshot',await page.evaluate(()=>window.__bb.app.world.snap.pl.some(p=>p.da)));
   await page.keyboard.up('KeyB');
   await waitFor(()=>!p.dance&&!n.danceWatch,{what:'release ends the dance'});
+  g._enter(p,'zoo');
+  p.x=34.5;p.y=240.5;p.face='down';p.safe=[p.x,p.y];
+  const late={...n,id:'late-spectator',scene:'zoo',x:54.5,y:240.5,wait:999,path:null};
+  g.humans=[late];
+  await waitFor(()=>page.evaluate(()=>window.__bb.app.world.snap.me.city.location==='zoo'));
+  await page.keyboard.down('KeyB');
+  await waitFor(()=>p.input.danceView&&p.dance&&g.time-p.dance.since>=3.3,{what:'a held dance with the online camera dimensions'});
+  R.ok('an off-screen pedestrian remains undistracted',!late.danceWatch);
+  late.x=38.5;
+  await waitFor(()=>late.danceWatch?.dancer===p,{what:'a late pedestrian walks onto the dancer’s screen'});
+  R.ok('pedestrians entering view during a dance also join the crowd',true);
+  await page.keyboard.up('KeyB');
   R.ok('bank interaction and timer display have no browser errors',errors.length===0,errors.join(' | '));
  }finally{await browser.close();await srv.close();}return R;
 }

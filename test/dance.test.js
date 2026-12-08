@@ -42,16 +42,53 @@ test('holding Bite in range bites once instead of turning into a dance',()=>{
  assert.ok(g.humans.every(q=>!q.danceWatch));
 });
 
-test('a nearby guard investigates and identifies a disguised dancer after a close look',()=>{
+test('new pedestrians in view join beyond eight, and guards join only after ten arrive',()=>{
+ const {g,p}=setup();
+ const [pedestrian]=g.humans;
+ for(let i=4;i<11;i++){
+  const x=i===10?28.5:10.5+i;
+  g.humans.push({...pedestrian,id:'extra'+i,x});
+ }
+ const keeper={id:999,scene:'bank',x:18.5,y:145.5,dir:0,route:[[18,145]],wp:0,state:'patrol',alert:0};
+ const cop={...keeper,id:1000,x:28.5,y:147.5,route:[[28,147]],police:true};
+ const late=g.humans.at(-1);
+ g.staff=[keeper,cop];
+ g.setInput(p.id,{b:true,viewW:16,viewH:16});
+ ticks(g,61);
+ assert.equal(g.humans.filter(n=>n.danceWatch).length,10);
+ assert.ok(!late.danceWatch);
+ assert.ok(!keeper.danceWatch);
+ ticks(g,8);
+ assert.ok(!keeper.danceWatch,'approaching spectators do not count as gathered');
+ late.x=20.5;
+ ticks(g,10);
+ assert.equal(g.humans.filter(n=>n.danceWatch).length,11);
+ ticks(g,160);
+ assert.ok(g.humans.every(n=>n.danceWatch?.arrived));
+ assert.ok(keeper.danceWatch);
+ assert.ok(!cop.danceWatch);
+ cop.x=19.5;
+ ticks(g,10);
+ assert.ok(cop.danceWatch,'the police officer joins after entering the camera view');
+ g.setInput(p.id,{b:false});
+ ticks(g,1);
+ assert.ok(g.humans.every(n=>!n.danceWatch));
+ assert.ok(g.staff.every(s=>!s.danceWatch));
+});
+
+test('after a crowd gathers, a guard can see through a disguise',()=>{
  const {g,p}=setup();
  p.grace=0;
  p.outfit={shirt:'shirt',hat:'hat',pants:'pants'};
+ const [pedestrian]=g.humans;
+ for(let i=4;i<10;i++)g.humans.push({...pedestrian,id:'extra'+i,x:10.5+i});
  const guard={id:999,scene:'bank',x:18.5,y:145.5,dir:0,route:[[18,145]],wp:0,state:'patrol',alert:0};
  g.staff=[guard];
  g.setInput(p.id,{b:true});
- ticks(g,60);
+ ticks(g,61);
  assert.equal(p.disguiseBlown,false);
- ticks(g,80);
+ assert.ok(!guard.danceWatch);
+ ticks(g,230);
  assert.equal(p.disguiseBlown,true);
  assert.ok(g.alertUntil>g.time);
 });

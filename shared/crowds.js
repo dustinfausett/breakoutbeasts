@@ -11,11 +11,7 @@ export function initCrowds(g){
 }
 export function panicCrowd(g,p){for(const n of g.humans)if((n.scene||'bank')===p.location&&!n.asleep){n.panic={x:p.x,y:p.y,until:g.time+120};n.path=null;n.wait=0;}}
 export function stepCrowds(g,dt){
- for(const p of g.activePlayers()){
-  if(!p.dance||p.dance.gathered||g.time-p.dance.since<3-1e-8)continue;
-  p.dance.gathered=true;
-  gatherDanceCrowd(g,p,(x,y)=>open(g,x,y,p.location));
- }
+ for(const p of g.activePlayers())if(p.dance)gatherDanceCrowd(g,p,(x,y)=>open(g,x,y,p.location));
  for(const n of g.humans){n.moving=false;
   if(stepDanceSpectator(g,n,dt,(x,y)=>open(g,x,y,n.scene)))continue;
   if(n.asleep)continue;const scene=n.scene||'bank';if(n.phoneUntil>g.time)continue;if(n.wait>0){n.wait-=dt;continue;}

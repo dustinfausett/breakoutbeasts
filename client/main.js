@@ -600,6 +600,7 @@ function gameTick() {
   }
   app.seq++;
   const msg = { t: 'in', s: app.seq, mx: Math.round(inp.mx * 100) / 100, my: Math.round(inp.my * 100) / 100, sp: inp.sp ? 1 : 0, e: inp.e ? 1 : 0, b:inp.b?1:0,run:inp.run?1:0 };
+  if(inp.b)Object.assign(msg,app.renderer.danceView());
   app.link?.send(msg);
   w.predictStep({ seq: app.seq, mx: msg.mx, my: msg.my,run:msg.run });
 }
@@ -611,7 +612,7 @@ function clientView() {
     world: w, zoo: w.zoo, staff:s.st,
     prison:s.me?.prison,rescue:s.rescue,flight:s.me?.flight,
     vehicle:s.me?.vehicle,
-    me: { outfit:s.me?.city?.outfit||{},airportCleared:s.me?.airportCleared,airportPaid:s.me?.airportPaid,holding:!!me.hk,stamina:s.me?.stamina,exhausted:s.me?.exhausted,money:s.me?.city?.money||0,tools:s.me?.city?.tools||[],shopping:!!s.me?.city?.shopping,shopCategory:s.me?.city?.category,cart:s.me?.city?.cart||[],food:s.me?.city?.food||{},location:me.location,cageDistrict:me.cageDistrict,caged:!!me.caged,keys:me.ck,id: app.myId, x: s.me.x, y: s.me.y, animal: me.a, face: me.f, flags: me.s, carry: me.c, materials: me.supplies, enc: w.zoo.enclosures.findIndex((e) => e.animal === me.a) },
+    me: { outfit:s.me?.city?.outfit||{},airportCleared:s.me?.airportCleared,airportPaid:s.me?.airportPaid,holding:!!me.hk,stamina:s.me?.stamina,exhausted:s.me?.exhausted,money:s.me?.city?.money||0,tools:s.me?.city?.tools||[],shopping:!!s.me?.city?.shopping,shopCategory:s.me?.city?.category,cart:s.me?.city?.cart||[],food:s.me?.city?.food||{},location:me.location,cageDistrict:me.cageDistrict,caged:!!me.caged,keys:me.ck,staffKeys:s.me?.city?.keys,id: app.myId, x: s.me.x, y: s.me.y, animal: me.a, face: me.f, flags: me.s, carry: me.c, materials: me.supplies, enc: w.zoo.enclosures.findIndex((e) => e.animal === me.a) },
     obj: s.obj,
     objects: d.objects.map((o, i) => ({ ...o, state: s.os[i] })),
     gates: d.gates.map((g, i) => ({ ...g, state: Number(s.g[i]) })),

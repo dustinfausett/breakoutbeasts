@@ -27,7 +27,7 @@ export async function run({mobile=false}={}){
   await page.locator('#objectives-toggle').click();
   async function at(id){
    const o=g.obj(id);
-   g._place(p,o.y>=42?'cargo':'upper',[o.x,o.y]);
+   g._place(p,o.y>=42?'cargo':o.y<=9?'cockpit':'upper',[o.x,o.y]);
    if(o.kind==='airSeat'){p.y+=1;p.safe=[p.x,p.y];}
    p.grace=99;
    await waitFor(async()=>await page.evaluate(({x,y})=>{
@@ -46,16 +46,21 @@ export async function run({mobile=false}={}){
    else await page.keyboard.up('KeyE');
    if(room.phase==='playing')await waitFor(()=>!p.input.e);
   }
+  await press('cabin-door',()=>p.location==='upper');
   await at('cabin-seat-26');
   await page.screenshot({path:SHOTS+(mobile?'/wildwing-cabin-phone.png':'/wildwing-cabin.png')});
-  await press('side-door',()=>room.phase==='complete');
-  await waitFor(()=>page.locator('#complete-h').innerText().then(t=>t.includes('too early')));
-  report.ok('opening the side door early ends the round in a loss',room.results.outcome==='early');
-  await page.locator('[data-act=replay]').click();
-  await waitFor(()=>room.game!==g);
+  await at('side-door');
+  await waitFor(()=>page.locator('#prompts').innerText().then(t=>t.includes('Hold E to open the side door')));
+  await press('side-door',()=>g.gate('air-exit').state);
+  report.ok('opening the door early leaves the animal aboard',room.phase==='playing'&&p.airStatus==='aboard');
+  await press('side-door',()=>p.airStatus==='dead');
+  await waitFor(()=>page.locator('#animals-sub').innerText().then(t=>t.includes('died on impact')));
+  await page.click('[data-animal=elephant]');await page.click('#animals-go');
+  await waitFor(()=>g.players.get(p.id)!==p);
   await waitFor(live);
-  g=room.game;p=g.activePlayers()[0];
-  report.ok('Retry restarts in the cockpit with fresh objectives',g.pockets===0&&p.x===g.zoo.cockpitSeats[p.airSeat][0]+.5);
+  p=g.activePlayers()[0];
+  report.ok('an unsafe jump offers animal selection and rejoins the same flight',p.animal==='elephant'&&p.location==='cockpit'&&g.gate('air-exit').state===1);
+  await press('cabin-door',()=>p.location==='upper');
 
   const empty=g.zoo.seats.find(s=>!g.passengers.some(n=>n.index===s.index));
   await press('cabin-seat-'+empty.index,()=>p.hidden);
@@ -66,16 +71,38 @@ export async function run({mobile=false}={}){
   report.ok('quiet pickpocketing leaves the marshal undercover',!g.alerted&&g.staff.length===0);
   await press('cabin-seat-'+alert.index,()=>g.alerted);
   report.ok('a noticed theft reveals the air marshal',g.staff.length===1);
+  await press('under-seat-0',()=>g.kits[0].parts[2]===p.id);
   await press('cargo-stairs',()=>p.location==='cargo');
   const disguise=JSON.stringify(p.outfit);
-  await press('luggage-west',()=>JSON.stringify(p.outfit)!==disguise);
-  await press('replica-supplies',()=>p.airSupplies);
-  await press('replica-bench',()=>p.replica);
+  const bag=[...g.disguises.get(p.animal).keys()].find(id=>id!==g.flashlightBag);
+  await press(bag,()=>JSON.stringify(p.outfit)!==disguise);
+  await press(g.flashlightBag,()=>p.flashlight);
+  await page.keyboard.press('Space');
+  await waitFor(()=>p.lightOn);
+  await press('parachutes',()=>p.parachute);
+  const cage=g.cages[0];
+  g._place(p,'cargo',[Math.floor(cage.x),Math.floor(cage.y)]);
+  await waitFor(()=>g.personal(p.id).pe?.t.includes('Attach a parachute'));
+  await page.keyboard.press('KeyE');
+  await waitFor(()=>cage.chute);
   await press('parachutes',()=>p.parachute);
   await press('parachutes',()=>p.wearingChute);
   await page.screenshot({path:SHOTS+(mobile?'/wildwing-cargo-phone.png':'/wildwing-cargo.png')});
+  g._place(p,'cargo',[9,57]);
+  await waitFor(()=>g.personal(p.id).pe?.t.includes('build the replica'));
+  await page.keyboard.down('KeyE');
+  await waitFor(()=>g.kits[0].replica);
+  await page.keyboard.up('KeyE');
+  const replica=g.kits[0].replica;
+  await page.keyboard.down('KeyB');await page.keyboard.down('ArrowDown');
+  await waitFor(()=>p.airDrag===replica.id&&replica.hauled);
+  await page.keyboard.up('ArrowDown');await page.keyboard.up('KeyB');
+  const [x,y]=g.zoo.cockpitSeats[p.airSeat];
+  Object.assign(replica,{x:x+.5,y:y+.5,location:'cockpit'});
+  Object.assign(cage,{x:16.5,y:36.5,location:'upper'});
+  await waitFor(()=>p.decoy&&cage.status==='saved');
   await press('cabin-stairs',()=>p.location==='upper');
-  await press('cockpit-seat-'+p.airSeat,()=>p.decoy);
+  await press('cockpit-door',()=>p.location==='cockpit');
   for(let i=0;i<3;i++)await press('autopilot-'+i,()=>g.autopilot===i+1);
   report.ok('the replica, worn parachute and autopilot complete the checklist',g.readyToJump);
   await press('side-door',()=>room.phase==='complete');

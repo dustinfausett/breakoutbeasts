@@ -148,9 +148,18 @@ export class Room {
       case 'name': p.name = cleanName(msg.name, p.name); this.broadcastLobby(); break;
       case 'pick': {
         const a = msg.animal;
-        if(this.phase!=='lobby'&&this.game?.players.get(pid)?.active)return;
+        const rejoining=this.phase==='playing'&&this.game?.zooId==='airborne'&&this.game.players.get(pid)?.airStatus==='dead';
+        if(this.phase!=='lobby'&&this.game?.players.get(pid)?.active&&!rejoining)return;
         if (a !== null && !ANIMAL_IDS.includes(a)) return this.error(pid, 'bad_animal', 'Unknown animal.');
         if (a && [...this.players.values()].some((q) => q.id !== pid && q.animal === a)) return this.error(pid, 'animal_taken', `${ANIMALS[a].name} is already taken by a teammate. Pick another animal.`);
+        if(rejoining){
+          if(a&&this.game.rejoinAirborne(pid,a)){
+            p.animal=a;
+            this._sendStart(pid);
+            this.broadcastLobby();
+          }
+          break;
+        }
         p.animal = a; p.ready = false;if(this.phase!=='lobby'&&a&&this.game){joinLiveGame(this.game,p);p.spectator=false;this._sendStart(pid);if(this.phase==='complete'&&this.results)this.send(pid,{t:'end',results:this.results});}
         this.broadcastLobby();
         break;

@@ -1,4 +1,4 @@
-import {drawAirDecor,drawAirObject} from './airborne-art.js';
+import {drawAirDecor,drawAirObject,drawAirWings,drawAirCage,drawFlashlight} from './airborne-art.js';
 import {drawMonsterOutfit} from './monster-sprites.js';
 import {airportDecor} from './airport-art.js';
 import {drawPoliceCar} from './police-art.js';
@@ -178,7 +178,7 @@ export class Renderer {
     const ctx = this.ctx, w = this.world;
     if (!w || !w.snap || !w.defs) return;
     if(w.zoo.id==='city'){const area=w.zoo.interiors?.[w.me()?.location]?.rect||[0,0,159,127];if(area.join(',')!==this.mapBounds.key)this._setMapArea(area);}
-    if(w.zoo.id==='airborne'){const area=w.me()?.location==='cargo'?w.zoo.cargo:w.zoo.upper;if(area.join(',')!==this.mapBounds.key)this._setMapArea(area);}
+    if(w.zoo.id==='airborne'){const area=w.zoo.interiors[w.me()?.location||'cockpit'].rect;if(area.join(',')!==this.mapBounds.key)this._setMapArea(area);}
     if(w.dirtyDecor){this.redrawAll();w.dirtyDecor=false;}
     if (w.dirtyTiles) { this.updateTiles(); w.dirtyTiles = false; }
     this._stepFx(dt);
@@ -190,9 +190,9 @@ export class Renderer {
     // positions
     let players = sB.pl.map((pb) => {
       const pa = sA.pl.find((q) => q.id === pb.id) || pb;
-      let x = lerp(pa.x, pb.x, k), y = lerp(pa.y, pb.y, k);
-      if (pb.id === w.myId && view.local) { x = view.local.x; y = view.local.y; }
-      return { ...pb, x, y, f: pb.id === w.myId && view.local ? view.local.face : pb.f };
+      let x = pa.location===pb.location?lerp(pa.x,pb.x,k):pb.x, y = pa.location===pb.location?lerp(pa.y,pb.y,k):pb.y;
+      if (pb.id === w.myId && view.local && !pb.airJump) { x = view.local.x; y = view.local.y; }
+      return { ...pb, x, y, f: pb.id === w.myId && view.local && !pb.airJump ? view.local.face : pb.f };
     }).filter((p) => p.act);
     const oldStaff=new Map(sA.st.map(s=>[s.id,s]));
     let staff = sB.st.map((sb) => { const old=oldStaff.get(sb.id),sa=old&&(old.scene||'street')===(sb.scene||'street')?old:sb; return { ...sb, mv:Math.hypot(sb.x-sa.x,sb.y-sa.y)>.005, x: lerp(sa.x, sb.x, k), y: lerp(sa.y, sb.y, k), d: lerpAngle(sa.d, sb.d, k) }; });
@@ -213,7 +213,6 @@ export class Renderer {
     const bounds=this.mapBounds,left=bounds.x*TS,top=bounds.y*TS,width=bounds.w*TS,height=bounds.h*TS;
     cx=Math.max(left,Math.min(left+width-viewW,cx));cy=Math.max(top,Math.min(top+height-viewH,cy));
     if(viewW>width)cx=left+(width-viewW)/2;if(viewH>height)cy=top+(height-viewH)/2;
-    if(snap.obj.airborne?.outcome)cx=Math.max(cx,me.x*TS-viewW/2);
     cx = Math.round(cx); cy = Math.round(cy);
     this.cam = { x: cx, y: cy };
     const toS = (x, y) => [Math.round((x * TS - cx) * S), Math.round((y * TS - cy) * S)];
@@ -240,6 +239,8 @@ export class Renderer {
     const visible=(x,y,margin=3)=>x*TS>=cx-margin*TS&&x*TS<=cx+viewW+margin*TS&&y*TS>=cy-margin*TS&&y*TS<=cy+viewH+margin*TS;
     if(this.settings.hard)staff=staff.filter(s=>animalCanSeeGuard(visionWorld,observer,s.x,s.y));
     ctx.imageSmoothingEnabled = false;
+    const flightDeck=w.zoo.id==='airborne'?w.me()?.location:null;
+    if(flightDeck==='upper')drawAirWings(ctx);
     ctx.drawImage(this.map,this.mapBounds.x*TS,this.mapBounds.y*TS,this.mapBounds.w*TS,this.mapBounds.h*TS);
 
     const x0 = Math.max(0, Math.floor(cx / TS) - 1), y0 = Math.max(0, Math.floor(cy / TS) - 1);
@@ -316,20 +317,34 @@ export class Renderer {
     const ents = [];
     for (const n of npcs) if(visible(n.x,n.y))ents.push({ y: n.y, draw: () => this._drawAnimal(ctx, n.a, n.x, n.y, n.f || 'down', n.mv, 0, now, { npc: true, state: n.s }) });
     for (const p of players) {
-      if (p.car || p.plane || (p.s & PF.UNDER)||!visible(p.x,p.y)) continue;
+      if ((p.airStatus&&p.airStatus!=='aboard'&&!p.airJump)||p.car || p.plane || (p.s & PF.UNDER)||!visible(p.x,p.y)) continue;
       ents.push({ y: p.y, draw: () => this._drawPlayer(ctx, p, now) });
     }
     for(const a of snap.rescue?.animals||[])if(visible(a.x,a.y)&&(a.state!=='escaped'||a.location==='street'))ents.push({y:a.y,draw:()=>this._drawAnimal(ctx,'rescue_'+a.species,a.x,a.y,a.face,a.moving,0,now,{action:a.moving?'run':'walk'})});
-    if(w.zoo.id==='airborne'&&w.me()?.location!=='cargo'){
-      for(const p of snap.obj.airborne.crew.filter(p=>p.decoy)){
+    if(flightDeck){
+      for(const p of players.filter(p=>p.lightOn&&p.airStatus==='aboard'))drawFlashlight(ctx,p);
+      const flight=snap.obj.airborne;
+      const replicas=flight.replicas.filter(p=>p.location===flightDeck);
+      if(flightDeck==='cockpit')for(const p of flight.crew.filter(p=>p.decoy)){
         const [x,y]=w.zoo.cockpitSeats[p.seat].map(v=>v+.5);
-        if(visible(x,y))ents.push({y,draw:()=>{
-          this._drawAnimal(ctx,p.animal,x,y,'right',false,0,now);
-          ctx.fillStyle='#ead897';ctx.fillRect(x*TS-6,y*TS+3,12,2);
+        replicas.push({x,y,animal:p.animal});
+      }
+      for(const {x,y,animal} of replicas)if(visible(x,y))ents.push({y,draw:()=>{
+        this._drawAnimal(ctx,animal,x,y,'right',false,0,now);
+        ctx.fillStyle='#ead897';ctx.fillRect(x*TS-6,y*TS+3,12,2);
+      }});
+      for(const cage of flight.cages.filter(c=>c.location===flightDeck)){
+        const t=(snap.time-cage.exitAt)/.75;
+        if(cage.status!=='aboard'&&!(t<1))continue;
+        const c=cage.status==='aboard'?cage:{...cage,x:17.1+t*5,y:cage.y+t*(cage.chute?1.4:4)};
+        if(!visible(c.x,c.y))continue;
+        ents.push({y:c.y+.22,draw:()=>{
+          this._drawAnimal(ctx,c.animal,c.x,c.y,'down',false,0,now);
+          drawAirCage(ctx,c);
         }});
       }
     }
-    for(const human of humans)if((w.zoo.id!=='airborne'||w.me()?.location!=='cargo')&&visible(human.x,human.y))ents.push({y:human.y,draw:()=>this._drawHuman(ctx,human,now)});
+    for(const human of humans)if((w.zoo.id!=='airborne'||flightDeck==='upper')&&visible(human.x,human.y))ents.push({y:human.y,draw:()=>this._drawHuman(ctx,human,now)});
     for (const s of staff.filter(s=>!s.inCar&&visible(s.x,s.y))) ents.push({ y: s.y, draw: () => this._drawStaff(ctx, s, now) });
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
@@ -392,7 +407,7 @@ export class Renderer {
       label(bay.used?`FUSE ${bay.index+1}${mine?' · YOURS':''}`:`Unused bay ${bay.index+1}`,sx,sy, bay.used?'#ffe29a':'#98a59f');
     }
     for (const p of players) {
-      if (p.car || p.plane || (p.s & PF.UNDER)||!visible(p.x,p.y)) continue;
+      if ((p.airStatus&&p.airStatus!=='aboard'&&!p.airJump)||p.car || p.plane || (p.s & PF.UNDER)||!visible(p.x,p.y)) continue;
       const [sx, sy] = toS(p.x, p.y);
       const top = sy - 18 * S;
       const mine = p.id === w.myId;
@@ -595,10 +610,6 @@ export class Renderer {
       ctx.fillStyle='#f7d684';
       const x=Math.round(p.x*TS)+8, yNote=Math.round(y*TS)-15;
       ctx.fillRect(x,yNote,1,5);ctx.fillRect(x-2,yNote+4,3,2);ctx.fillRect(x,yNote,3,1);
-    }
-    if(p.airReplica){
-      const replica=this._sprite(p.a,face,false,now);
-      ctx.drawImage(replica,Math.round(p.x*TS+5),Math.round(y*TS-9),9,9);
     }
     if(p.airJump){
       const cx=Math.round(p.x*TS),cy=Math.round(y*TS)-25;

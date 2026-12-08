@@ -92,8 +92,9 @@ export class Game {
     this.team = this.order.length >= 2;
     this.parts = [];
     this.bayState = z.bays.map((b) => ({ ...b, used: false, part: -1, created: { gates: [], objects: [], crates: [], burrows: [] }, template: null }));
-    if(z.bays.length<this.order.length)throw new Error('The zoo needs a separate fuse bay for every player.');
-    this.order.forEach((pid, i) => {
+    const usesFuseBays=z.usesFuseBays!==false;
+    if(usesFuseBays&&z.bays.length<this.order.length)throw new Error('The zoo needs a separate fuse bay for every player.');
+    if(usesFuseBays)this.order.forEach((pid, i) => {
       const p = this.players.get(pid);
       const bay = this.bayState[i];
       bay.used = true; bay.part = i;
@@ -110,7 +111,7 @@ export class Game {
       if (cage) cage.state = this.team ? 0 : 1;
     }
     this.rebuildBlock();
-    this._placeSupplies();
+    if(usesFuseBays)this._placeSupplies();
     initUniforms(this);initControlRoom(this);
   }
 

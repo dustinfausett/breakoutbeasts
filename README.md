@@ -838,3 +838,22 @@ Airport capture routing now prioritizes the airport over the general rescue-scen
 Validation: the full Node suite passed 318/318 tests, including all 1,012 original-zoo team compositions. After the airport follow-ups, 44/44 current campaign, checkpoint, crowd, arrest-routing and monster tests passed. Browser checks cover the hidden lobby reveal, all four distinct animation sets, retained animal controls, multiplayer portraits, phone play, fleeing passengers and an actual delayed airport arrest. The standalone build revealed Jude's monster and completed its seven flight checks without browser errors. Build and whitespace checks pass.
 
 Monster-size adjustment: all four secret creatures and their worn accessories now render at 75% of their previous size, anchored at their feet. The existing monster/browser checks and standalone build pass.
+
+### Wildwing in-flight breakout
+
+After a successful takeoff, select **Continue** to board the in-flight chapter.
+Wildwing is bound for San Diego. The crew needs to leave convincing replicas
+behind in the cockpit before parachuting away. The same chapter can be selected
+directly from the starting chapter menu.
+
+Hold **E** at seated passengers to pickpocket them. An empty passenger seat can
+hide an animal until it moves. A reported theft reveals the undercover air
+marshal, who can lock discovered animals in the cargo cage. The stairs at the
+rear of the cabin lead to the cage, luggage disguises, a workbench, replica
+supplies, and parachutes.
+
+Build a replica for every animal and leave it in that animal’s numbered cockpit
+seat. Each animal takes and then wears a parachute. Use the cockpit consoles in
+order to set the autopilot. When the checklist is complete, the whole crew
+gathers at the rear side door and holds **E** together. Opening it prematurely
+ends the round. **Retry** returns the crew to the cockpit with fresh objectives.

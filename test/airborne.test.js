@@ -172,7 +172,11 @@ test('all four cages can be carried from cargo to the jump door by a geared play
   g._interact(p);assert.equal(cage.chute,true);
   g.setInput(p.id,{});ticks(g,1);
   dragTo('cabin-stairs',cage);
-  g.setInput(p.id,{b:true,e:true});ticks(g,1);assert.equal(cage.location,'upper');
+  g.setInput(p.id,{b:true,e:true,my:-1});ticks(g,1);
+  assert.equal(cage.location,'upper');
+  assert.equal(p.location,cage.location);
+  assert.ok(Math.abs(p.y-cage.y)<.5,'the player lands beside the cage while holding movement');
+  assert.equal(p.airDrag,cage.id);
   dragTo('side-door',cage);assert.equal(cage.status,'saved');
  }
 });

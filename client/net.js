@@ -70,8 +70,7 @@ export class OnlineLink {
       ws.onmessage = (ev) => {
         if(this.ws!==ws)return;
         let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-        if (msg.t === 'joined') { this.code = msg.code; this.token = msg.token; this._saveSession(); }
-        if (msg.t === 'error' && msg.code === 'expired') this._clearSession();
+        if (msg.t === 'joined') { this.code = msg.code; this.token = msg.token; }
         this.handler(this.decoder.decode(msg));
       };
       ws.onclose = () => {
@@ -110,7 +109,6 @@ export class OnlineLink {
 
   async create(name) { await this.connect(); this.send({ t: 'create', wire:1, name }); }
   async join(code, name) { await this.connect(); this.send({ t: 'join', wire:1, code, name }); }
-  async resume(code, token) { this.code = code; this.token = token; await this.connect(); this.send({ t: 'resume', wire:1, code, token }); }
 
   /** Test hook: simulate a dropped connection. */
   dropForTest() { if (this.ws) this.ws.close(); }
@@ -119,11 +117,7 @@ export class OnlineLink {
     this.closedByUser = true;
     clearTimeout(this.retryTimer);
     try { this.send({ t: 'leave' }); } catch { /* */ }
-    this._clearSession();
     if (this.ws) try { this.ws.close(); } catch { /* */ }
   }
 
-  _saveSession() { try { sessionStorage.setItem('bb-session', JSON.stringify({ code: this.code, token: this.token })); } catch { /* */ } }
-  _clearSession() { try { sessionStorage.removeItem('bb-session'); } catch { /* */ } }
-  static savedSession() { try { return JSON.parse(sessionStorage.getItem('bb-session') || 'null'); } catch { return null; } }
 }

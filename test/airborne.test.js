@@ -14,7 +14,7 @@ function crew(n=2){
 }
 function place(g,p,id){
  const o=g.obj(id);
- g._place(p,o.y>=42?'cargo':'upper',[o.x,o.y]);
+ g._place(p,o.y>=42?'cargo':o.y<=9?'cockpit':'upper',[o.x,o.y]);
  if(o.kind==='airSeat'){p.y+=1;p.safe=[p.x,p.y];}
  return o;
 }
@@ -32,112 +32,180 @@ function room(){
  return r;
 }
 
-test('upper deck has a reachable 2–3–2 cabin and eight assigned cockpit seats',()=>{
- const g=crew(8);
- const rows=Array.from({length:8},(_,row)=>g.zoo.seats.filter(s=>s.row===row).map(s=>s.x));
- assert.equal(rows.length,8);
- for(const row of rows)assert.deepEqual(row,[3,4,8,9,10,14,15]);
- assert.equal(new Set(g.activePlayers().map(p=>p.airSeat)).size,8);
- for(const p of g.activePlayers()){
-  const [x,y]=g.zoo.cockpitSeats[p.airSeat];
-  const walk=(tx,ty)=>canOccupy(g,p.animal,tx+.5,ty+.5,null);
-  for(const id of ['side-door','cargo-stairs','autopilot-0']){
-   const spot=g.obj(id);
-   assert.ok(bfs(g.w,g.h,x,y,[spot.x,spot.y],walk),p.animal+' '+id);
-  }
-  use(g,p,'cargo-stairs');
-  assert.equal(p.location,'cargo');
-  for(const id of ['replica-supplies','replica-bench','parachutes','cage-latch']){
-   const o=g.obj(id);
-   assert.ok(bfs(g.w,g.h,Math.floor(p.x),Math.floor(p.y),[o.x,o.y],walk),p.animal+' '+id);
-  }
+test('cockpit and cabin are separate walkable decks with 2–3–2 seating',()=>{
+ const g=crew(8),[p]=g.activePlayers();
+ for(let row=0;row<8;row++){
+  assert.deepEqual(g.zoo.seats.filter(s=>s.row===row).map(s=>s.x),[3,4,8,9,10,14,15]);
  }
+ assert.equal(new Set(g.activePlayers().map(p=>p.airSeat)).size,8);
+ const walk=(tx,ty)=>canOccupy(g,p.animal,tx+.5,ty+.5,null);
+ const path=(x,y,id)=>{
+  const o=g.obj(id);
+  return bfs(g.w,g.h,x,y,[o.x,o.y],walk);
+ };
+ assert.ok(path(4,6,'cabin-door'));
+ assert.equal(path(4,6,'side-door'),null);
+ use(g,p,'cabin-door');assert.equal(p.location,'upper');
+ for(const id of ['side-door','cargo-stairs','cockpit-door'])assert.ok(path(9,12,id));
+ use(g,p,'cargo-stairs');assert.equal(p.location,'cargo');
+ assert.ok(path(5,45,'parachutes'));
+ use(g,p,'cabin-stairs');assert.equal(p.location,'upper');
+ use(g,p,'cockpit-door');assert.equal(p.location,'cockpit');
 });
 
-test('quiet theft keeps the marshal hidden, a report reveals them, and hiding and luggage work',()=>{
+test('pickpocket wording keeps the marshal hidden and animal-specific bags can provide disguises',()=>{
  const g=crew(2),[p,q]=g.activePlayers();
  const quiet=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
  const watchful=g.passengers.find(n=>n.alert&&n.index!==g.marshalSeat);
- const empty=g.zoo.seats.find(s=>!g.passengers.some(n=>n.index===s.index));
- assert.equal(g.snapshot().st.length,0);
- use(g,p,'cabin-seat-'+quiet.index);
- assert.equal(g.pockets,1);
- assert.equal(g.alerted,false);
- use(g,p,'cabin-seat-'+quiet.index);
- assert.equal(g.pockets,1);
- use(g,p,'cabin-seat-'+watchful.index);
- assert.equal(g.alerted,true);
- assert.equal(g.staff.length,1);
- assert.equal(g.snapshot().humans.length,g.passengers.length-1);
- assert.equal(g.obj('cabin-seat-'+g.marshalSeat).walkable,true);
- assert.ok(g.detectable(p));
- use(g,p,'cabin-seat-'+empty.index);
- assert.equal(p.hidden,true);
- assert.equal(g.detectable(p),false);
- g.setInput(p.id,{mx:1});g._stepPlayer(p,TICK);
- assert.equal(p.hidden,false);
- const original=JSON.stringify(p.outfit);
- use(g,p,'luggage-west');
- assert.notEqual(JSON.stringify(p.outfit),original);
- assert.equal(g.detectable(p),false);
-
- g._capture(g.staff[0],p);
- assert.equal(p.location,'cargo');
- assert.equal(p.caged,true);
- assert.equal(g.gate('cargo-cage').state,0);
- use(g,q,'cage-latch');
- assert.equal(p.caged,false);
- g._capture(g.staff[0],p);
- g._capture(g.staff[0],q);
- use(g,p,'cage-release');
- assert.ok(g.activePlayers().every(animal=>!animal.caged));
-});
-
-test('each crew member must make and place a replica, wear a chute and hold the jump door together',()=>{
- const g=crew(2),[p,q]=g.activePlayers();
- use(g,p,'replica-supplies');assert.equal(p.airSupplies,false);
- use(g,p,'autopilot-2');assert.equal(g.autopilot,0);
- for(const n of g.passengers.filter(n=>!n.alert&&n.index!==g.marshalSeat).slice(0,g.pocketGoal))use(g,p,'cabin-seat-'+n.index);
- assert.equal(g.pockets,g.pocketGoal);
- for(let i=0;i<3;i++)use(g,p,'autopilot-'+i);
- for(const member of [p,q]){
-  use(g,member,'replica-supplies');
-  use(g,member,'replica-bench');
-  use(g,member,'cockpit-seat-'+(1-member.airSeat));assert.equal(member.decoy,false);
-  use(g,member,'cockpit-seat-'+member.airSeat);
-  use(g,member,'parachutes');assert.equal(member.wearingChute,false);
-  use(g,member,'parachutes');
+ for(const passenger of [quiet,watchful,g.passengers.find(n=>n.index===g.marshalSeat)]){
+  const o=place(g,p,'cabin-seat-'+passenger.index);
+  assert.equal(g._airTarget(p,o).text,'Hold E to pickpocket');
  }
- assert.ok(g.readyToJump);
- for(const member of [p,q])place(g,member,'side-door');
- g.setInput(p.id,{e:true});ticks(g,40);
- assert.equal(g.outcome,null);assert.equal(g.doorProgress,0);
- g.setInput(q.id,{e:true});ticks(g,31);
- assert.equal(g.outcome,'escaped');
- assert.equal(g.gate('air-exit').state,1);
- ticks(g,25);assert.equal(g.phase,'complete');
- assert.equal(g.snapshot().pl.filter(member=>member.airJump).length,2);
+ use(g,p,'cabin-seat-'+quiet.index);
+ assert.equal(g.pockets,1);assert.equal(g.alerted,false);
+ use(g,p,'cabin-seat-'+watchful.index);
+ assert.equal(g.alerted,true);assert.equal(g.staff.length,1);
+ assert.equal(g.snapshot().humans.length,g.passengers.length-1);
+ assert.ok(g.detectable(p));
+ const empty=g.zoo.seats.find(s=>!g.passengers.some(n=>n.index===s.index));
+ use(g,p,'cabin-seat-'+empty.index);assert.ok(p.hidden);assert.equal(g.detectable(p),false);
+ g.setInput(p.id,{mx:1});g._stepPlayer(p,TICK);assert.equal(p.hidden,false);
+ const bag=[...g.disguises.get(p.animal).keys()].find(id=>!g.disguises.get(q.animal).has(id)&&id!==g.flashlightBag);
+ const before=JSON.stringify(q.outfit);
+ use(g,q,bag);assert.equal(JSON.stringify(q.outfit),before);
+ const original=JSON.stringify(p.outfit);
+ use(g,p,bag);assert.notEqual(JSON.stringify(p.outfit),original);
+ use(g,p,g.flashlightBag);assert.ok(p.flashlight);
+ g.setInput(p.id,{sp:true});g.step(TICK);assert.ok(p.lightOn);
+ g.setInput(p.id,{});g.step(TICK);
+ g.setInput(p.id,{sp:true});g.step(TICK);assert.equal(p.lightOn,false);
 });
 
-test('opening the door early ends the round for everyone, and host retry resets cabin progress',()=>{
- const r=room();
- r.handle(r.hostId,{t:'start',startAt:'airborne'});
+test('replica and cage limits match every party size',()=>{
+ for(let n=1;n<=8;n++){
+  const g=crew(n);
+  assert.equal(g.kits.length,Math.ceil(n/3));
+  assert.equal(g.cages.length,Math.ceil(n/2));
+ }
+});
+
+test('solo finds three separate components, crafts anywhere, and bites the replica to move it',()=>{
+ const g=crew(1),[p]=g.activePlayers();
+ const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
+ use(g,p,'cabin-seat-'+passenger.index);
+ use(g,p,'luggage-0');use(g,p,'under-seat-0');
+ const [kit]=g.kits;
+ assert.deepEqual(kit.parts,[p.id,p.id,p.id]);
+ g._place(p,'upper',[6,15]);
+ g.setInput(p.id,{e:true});ticks(g,50);
+ const replica=kit.replica;
+ assert.ok(replica);assert.equal(replica.x,6.5);
+ ticks(g,10);assert.equal(replica.x,6.5);
+ g.setInput(p.id,{b:true,my:1});ticks(g,10);
+ assert.equal(p.airDrag,replica.id);assert.ok(replica.y>15.5);
+ const door=g.obj('cockpit-door');
+ Object.assign(replica,{x:door.x+.5,y:door.y+.5});
+ place(g,p,'cockpit-door');
+ g.setInput(p.id,{b:true,e:true});ticks(g,2);
+ assert.equal(p.location,'cockpit');assert.equal(replica.location,'cockpit');
+ const [x,y]=g.zoo.cockpitSeats[p.airSeat];
+ replica.x=x+.5;replica.y=y+.5;
+ ticks(g,1);assert.equal(p.decoy,true);assert.equal(g.kits.length,0);
+});
+
+test('multiplayer requires different collectors and a synchronized hold in the same room',()=>{
+ const g=crew(3),[p,q,r]=g.activePlayers();
+ assert.ok(g.collectPart(p,0));assert.equal(g.collectPart(p,1),false);
+ assert.ok(g.collectPart(q,1));assert.equal(g.collectPart(q,2),false);assert.ok(g.collectPart(r,2));
+ for(const player of [p,q])g._place(player,'cargo',[9,57]);
+ g._place(r,'cockpit',[9,5]);
+ for(const player of [p,q,r])g.setInput(player.id,{e:true});
+ ticks(g,60);assert.equal(g.kits[0].replica,null);
+ g._place(r,'cargo',[9,57]);g.setInput(q.id,{e:false});
+ ticks(g,60);assert.equal(g.kits[0].replica,null);
+ g.setInput(q.id,{e:true});ticks(g,50);assert.ok(g.kits[0].replica);
+ const two=crew(2),[a,b]=two.activePlayers();
+ assert.ok(two.collectPart(a,0));assert.ok(two.collectPart(a,1));
+ assert.equal(two.collectPart(a,2),false);assert.ok(two.collectPart(b,2));
+});
+
+test('cage parachutes are permanent, helpers drag faster and the open door pulls cages out',()=>{
+ const g=crew(4),[p,q]=g.activePlayers(),[c,d]=g.cages;
+ use(g,p,'parachutes');
+ g._place(p,'cargo',[5,56]);g._interact(p);assert.ok(c.chute);assert.equal(p.parachute,false);
+ g._interact(p);assert.ok(c.chute);
+ g.setInput(p.id,{b:true,my:1});ticks(g,8);
+ const one=c.y-56.5;
+ g._place(q,'cargo',[5,Math.floor(c.y)]);
+ g.setInput(q.id,{b:true,my:1});const y=c.y;ticks(g,8);
+ assert.ok(c.y-y>one);
+ Object.assign(c,{x:4.5,y:44.5});
+ for(const player of [p,q])g._place(player,'cargo',[4,44]);
+ g.setInput(p.id,{b:true,e:true});ticks(g,1);
+ assert.equal(c.location,'upper');assert.equal(q.location,'upper');
+ use(g,p,'side-door');
+ Object.assign(c,{x:16.5,y:36.5});Object.assign(d,{x:16.5,y:36.5,location:'upper'});
+ ticks(g,1);assert.equal(c.status,'saved');assert.equal(d.status,'lost');
+});
+
+test('all four cages can be carried from cargo to the jump door by a geared player',()=>{
+ const g=crew(8),[p]=g.activePlayers();
+ use(g,p,'parachutes');use(g,p,'parachutes');assert.ok(p.wearingChute);
+ use(g,p,'side-door');
+ const walk=(x,y)=>canOccupy(g,p.animal,x+.5,y+.5,null);
+ function dragTo(id,cage){
+  const dest=g.obj(id);
+  const path=bfs(g.w,g.h,Math.floor(p.x),Math.floor(p.y),[dest.x,dest.y],walk);
+  assert.ok(path,'reachable '+id);
+  for(const [x,y] of path){
+   for(let i=0;i<40;i++){
+    const dx=x+.5-p.x,dy=y+.5-p.y,distance=Math.hypot(dx,dy);
+    if(distance<.08||cage.status!=='aboard')break;
+    g.setInput(p.id,{b:true,mx:dx/distance,my:dy/distance});ticks(g,1);
+   }
+   if(cage.status==='aboard')assert.ok(Math.hypot(x+.5-p.x,y+.5-p.y)<.08,'cleared each aisle waypoint');
+  }
+ }
+ for(const cage of g.cages){
+  use(g,p,'parachutes');
+  g._place(p,'cargo',[Math.floor(cage.x),Math.floor(cage.y)]);
+  g._interact(p);assert.equal(cage.chute,true);
+  g.setInput(p.id,{});ticks(g,1);
+  dragTo('cabin-stairs',cage);
+  g.setInput(p.id,{b:true,e:true});ticks(g,1);assert.equal(cage.location,'upper');
+  dragTo('side-door',cage);assert.equal(cage.status,'saved');
+ }
+});
+
+test('the plain door prompt opens safely, jumps are individual, and dead players can rejoin',()=>{
+ const r=room();r.handle(r.hostId,{t:'start',startAt:'airborne'});
  const g=r.game,[p,q]=g.activePlayers();
  place(g,q,'cargo-stairs');
- use(g,p,'side-door');assert.equal(g.outcome,'early');
- assert.equal(q.location,'upper');
- for(let i=0;i<25;i++)r.tick(TICK);
- assert.equal(r.results.outcome,'early');
- assert.equal(r.results.next,null);
+ const door=place(g,p,'side-door');
+ assert.equal(g._airTarget(p,door).text,'Hold E to open the side door');
+ use(g,p,door.id);
+ assert.equal(g.outcome,null);assert.equal(g.gate('air-exit').state,1);
+ assert.equal(p.airStatus,'aboard');assert.equal(q.location,'upper');
+ use(g,p,door.id);assert.equal(p.airStatus,'dead');assert.match(g.personal(p.id).airDeath,/died on impact/i);
+ r.handle(p.id,{t:'pick',animal:q.animal});
+ assert.equal(g.players.get(p.id),p);
+ r.handle(p.id,{t:'pick',animal:'monkey'});
+ const rejoined=g.players.get(p.id);
+ assert.equal(rejoined.airStatus,'aboard');assert.equal(rejoined.animal,'monkey');
+ assert.equal(rejoined.location,'cockpit');assert.equal(rejoined.airSeat,p.airSeat);
  assert.equal(decodeCheckpoint(encodeCheckpoint(captureCheckpoint(g,p.id))).stage,'airborne');
- r.handle(q.id,{t:'replay'});assert.equal(r.game,g);
- r.handle(r.hostId,{t:'replay'});
- assert.notEqual(r.game,g);
- assert.equal(r.game.phase,'play');
- assert.equal(r.game.pockets,0);
- assert.equal(r.game.staff.length,0);
- assert.equal(r.game.gate('air-exit').state,0);
- assert.ok(r.game.activePlayers().every(animal=>animal.location==='upper'&&!animal.parachute));
+});
+
+test('separate prepared jumps complete the flight after all objectives and cage rescues',()=>{
+ const g=crew(2),[p,q]=g.activePlayers();
+ g.pockets=g.pocketGoal;g.autopilot=3;
+ g.cages[0].status='saved';
+ for(const player of [p,q])Object.assign(player,{decoy:true,parachute:true,wearingChute:true});
+ assert.ok(g.readyToJump);
+ use(g,p,'side-door');use(g,p,'side-door');ticks(g,1);
+ assert.equal(p.airStatus,'jumped');assert.equal(q.airStatus,'aboard');assert.equal(g.phase,'play');
+ use(g,q,'side-door');ticks(g,20);
+ assert.equal(g.phase,'complete');assert.equal(g.outcome,'escaped');
 });
 
 test('successful takeoff offers Continue into the in-flight chapter',()=>{
@@ -174,7 +242,7 @@ test('late crew arrivals get a free cockpit seat and still need their own escape
  const newcomer=r.addPlayer('Extra crew').player;
  r.handle(newcomer.id,{t:'pick',animal:'monkey'});
  const p=g.players.get(newcomer.id);
- assert.equal(p.location,'upper');
+ assert.equal(p.location,'cockpit');
  assert.equal(new Set(g.activePlayers().map(animal=>animal.airSeat)).size,3);
  assert.equal(p.decoy,false);
  assert.equal(p.wearingChute,false);

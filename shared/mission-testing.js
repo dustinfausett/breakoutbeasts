@@ -9,8 +9,11 @@ export function completeTasksForTesting(g){if(!g||g.phase!=='play')return false;
   for(const passenger of g.passengers.slice(0,g.pocketGoal))passenger.picked=true;
   g.autopilot=3;
   for(const o of g.objects.filter(o=>o.kind==='airAutopilot'))o.state=1;
-  for(const p of g.activePlayers())Object.assign(p,{decoy:true,replica:false,airSupplies:false,parachute:true,wearingChute:true,hold:null});
-  g._freeCage();
+  for(const cage of g.cages){
+   g._freeCage(cage);cage.chute=true;cage.status='saved';
+  }
+  for(const p of g.activePlayers())Object.assign(p,{decoy:true,airDrag:null,parachute:true,wearingChute:true,hold:null});
+  g.kits=[];
   return true;
  }
  if(g.flightChapter){const f=g.rescue.flight;f.task=8;f.altitude=1000;f.speed=150;f.angle=10;f.roll=0;f.stability=0;f.phase='testReady';return true;}

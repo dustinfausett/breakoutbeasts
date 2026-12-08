@@ -156,8 +156,9 @@ function buildAnimals() {
   });
   showDetail(app.pickAnimal || ANIMAL_IDS[0]);
   $('#animals-go').disabled = !app.pickAnimal || !!taken[app.pickAnimal];
-  $('#animals-go').textContent = app.mode === 'solo' ? 'Start mission' : 'Continue to lobby';
-  $('#animals-sub').textContent = app.mode === 'solo' ? 'Solo play · Moonleaf Zoo' : `Room ${app.lobby?.code || ''} · each animal can only be picked once`;
+  document.querySelector('[data-act="animals-back"]').hidden=!!app.airRejoin;
+  $('#animals-go').textContent = app.airRejoin?'Rejoin the flight':app.mode === 'solo' ? 'Start mission' : 'Continue to lobby';
+  $('#animals-sub').textContent = app.airRejoin|| (app.mode === 'solo' ? 'Solo play · Moonleaf Zoo' : `Room ${app.lobby?.code || ''} · each animal can only be picked once`);
 }
 function showDetail(id) {
   const a = ANIMALS[id];
@@ -277,6 +278,7 @@ function connStatus(state, info) {
 
 // ---------------- game ----------------
 function enterGame(msg) {
+  app.airRejoin=null;
   updateArcadeUI(null);updatePrisonUI(null,0);updateDigPicker(null,null);updateLiveMap(null);updateRescueUI(null,null);updateCityUI(null,null,null);
   setObjectivesOpen(false);
   app.wasInCar=false;
@@ -321,6 +323,14 @@ function onSnap(msg) {
     const ks = Object.keys(h); if (ks.length > 200) delete h[ks[0]];
   }
   for (const ev of msg.ev || []) handleEvent(ev);
+  if(msg.me?.airDeath&&!app.airRejoin&&msg.phase==='play'){
+    app.airRejoin=msg.me.airDeath;
+    app.pickAnimal=null;
+    input.releaseAll();
+    overlay(null);
+    show('animals');
+    buildAnimals();
+  }
 
 }
 
@@ -340,8 +350,9 @@ function handleEvent(ev) {
     case 'gate': if (nearMe(ev.x, ev.y)) { audio.play(ev.open ? 'gate' : 'gateClose'); caption(ev.open ? '[Clank] A gate swings open' : '[Clang] A gate slams shut', '', true); } break;
     case 'airMarshal': audio.play('alert');caption('A theft was noticed. The air marshal is searching. Hide in an empty seat or change clothes in cargo.','alert');break;
     case 'airCageOpen': caption('The cargo cage is open.','good');break;
-    case 'airJump': caption('The whole crew jumped clear. Your replicas are still in the cockpit.','good');break;
-    case 'airLoss': caption('The door opened too early. The crew was pulled out.','alert');break;
+    case 'airJump': caption(mine?'Parachute deployed. You made it out!':`${nameOf(ev.pid)} parachuted out.`,'good');break;
+    case 'airReplica': caption(`Replica built for seat ${ev.seat}. Hold bite to drag it to the cockpit.`,'good');break;
+    case 'airCageExit': caption(ev.saved?'A cage parachuted to safety.':'A cage went out without a parachute.',ev.saved?'good':'alert');break;
     case 'alert': audio.play('alert'); caption(`[Whistle!] ${airborne?'The air marshal':'A keeper'} spotted ${mine?'you':nameOf(ev.pid)}! Run and hide!`, 'alert'); break;
     case 'panelraid': caption('The keepers broke in! Everyone was captured. Your generator and rescues are still complete.', 'alert');break;
     case 'panelready': caption('All operators ready. Power on your panels!', 'good');break;
@@ -435,8 +446,8 @@ function onEnd(res) {
   app.results = res;
   input.releaseAll();
   const mins = Math.floor(res.time / 60), secs = String(res.time % 60).padStart(2, '0');
-  $('#complete-h').textContent=res.stage==='airborne'?(res.outcome==='escaped'?'The crew jumped clear!':'The door opened too early'):res.stage==='takeoff'?'Takeoff complete!':res.stage==='city'?(res.flightEscaped?'All animals free — plane escaped!':'Everyone aboard!'):res.stage==='parking'?'Parking lot escaped!':'Zoo escaped!';
-  $('#complete .tagline').textContent=res.stage==='airborne'?(res.outcome==='escaped'?'Your replicas are in the cockpit. Wildwing continues to San Diego while the crew parachutes to safety.':'The crew was pulled out before the escape was ready. Retry from the cockpit.'):res.next==='airborne'?'Wildwing is bound for San Diego. Continue to the in-flight breakout.':res.next==='takeoff'?'City chapter complete. Continue to the runway takeoff challenge.':res.flightEscaped?'The rescue crew is airborne. Every animal is free!':res.stage==='parking'?'The crew drove through the exit. Continue into Breakout City.':'You escaped the zoo. The parking lot is next.';
+  $('#complete-h').textContent=res.stage==='airborne'?(res.outcome==='escaped'?'The crew jumped clear!':'The flight escape is incomplete'):res.stage==='takeoff'?'Takeoff complete!':res.stage==='city'?(res.flightEscaped?'All animals free — plane escaped!':'Everyone aboard!'):res.stage==='parking'?'Parking lot escaped!':'Zoo escaped!';
+  $('#complete .tagline').textContent=res.stage==='airborne'?(res.outcome==='escaped'?'Your replicas are in the cockpit. Wildwing continues to San Diego while the crew parachutes to safety.':'Some objectives were left unfinished. Retry from the cockpit.'):res.next==='airborne'?'Wildwing is bound for San Diego. Continue to the in-flight breakout.':res.next==='takeoff'?'City chapter complete. Continue to the runway takeoff challenge.':res.flightEscaped?'The rescue crew is airborne. Every animal is free!':res.stage==='parking'?'The crew drove through the exit. Continue into Breakout City.':'You escaped the zoo. The parking lot is next.';
   const continueButton=document.querySelector('[data-act="continue"]');continueButton.hidden=!['parking','city','takeoff','airborne'].includes(res.next);continueButton.disabled=app.lobby?.hostId!==app.myId;
   $('#complete-stats').innerHTML = `<p><b>${esc(res.zoo)}</b> · <b>${mins}:${secs}</b></p>
     ${res.stage==='airborne'?'':res.stage==='city'?`<p>All ${res.districtRescued}/${res.districtTotal} animals rescued. Everyone is aboard the plane.</p>`:res.flightEscaped?`<p>All ${res.districtTotal} zoo, pet-store and Animal Control animals rescued. The whole crew flew away!</p>`:res.stage==='parking'?'<p>Getaway wagon stolen · every animal has a car responsibility.</p>':`<p>Animals freed: <b>${res.rescued}/${res.total}</b>${res.rescued === res.total ? ' — every animal is free! ★' : ''}</p>`}
@@ -445,7 +456,7 @@ function onEnd(res) {
   const isHost = app.lobby?.hostId === app.myId;
   const solo = app.mode === 'solo';
   document.querySelector('[data-act="replay"]').hidden = !isHost;
-  document.querySelector('[data-act="replay"]').textContent=res.stage==='airborne'&&res.outcome==='early'?'Retry in-flight breakout':'Play again';
+  document.querySelector('[data-act="replay"]').textContent=res.stage==='airborne'&&res.outcome!=='escaped'?'Retry in-flight breakout':'Play again';
   document.querySelector('[data-act="to-lobby"]').hidden = !isHost;
   document.querySelector('[data-act="to-lobby"]').textContent = solo ? 'Choose another animal' : 'Return to lobby';
   $('#complete-msg').textContent = isHost ? '' : 'Waiting for the host to continue, play again, or return to the lobby…';
@@ -460,15 +471,20 @@ function updateHUD() {
   let h='';
   if(o.stage==='airborne'){
     const flight=o.airborne,mine=flight.crew.find(p=>p.id===app.myId),count=flight.crew.length;
-    const decoys=flight.crew.filter(p=>p.decoy).length,chutes=flight.crew.filter(p=>p.wearing).length;
-    h=`<h4 id="obj-h">Wildwing to San Diego</h4><div class="detail"><p>Leave the law chasing your replicas. Then jump together.</p>
+    const decoys=flight.crew.filter(p=>p.decoy).length,chutes=flight.crew.filter(p=>p.wearing||p.status==='jumped').length;
+    const saved=flight.cages.filter(c=>c.status==='saved').length,lost=flight.cages.filter(c=>c.status==='lost').length;
+    const parts=['Fasteners','Stuffing','Fabric'];
+    h=`<h4 id="obj-h">Wildwing to San Diego</h4><div class="detail">
       <div class="o">${ck(flight.pockets>=flight.pocketGoal)}Passengers pickpocketed: ${flight.pockets}/${flight.pocketGoal}</div>
       <div class="o">${ck(flight.autopilot===flight.autopilotGoal)}Cockpit autopilot: ${flight.autopilot}/${flight.autopilotGoal}</div>
       <div class="o">${ck(decoys===count)}Replicas in cockpit seats: ${decoys}/${count}</div>
-      <div class="o">${ck(chutes===count)}Parachutes worn: ${chutes}/${count}</div>
-      ${mine?`<div class="sub">Your seat: ${mine.seat+1} · ${mine.decoy?'replica placed':mine.replica?'replica ready':mine.supplies?'supplies collected':'find supplies in cargo'} · ${mine.wearing?'chute on':mine.parachute?'put your chute on':'find a chute in cargo'}</div>`:''}
-      <p>${flight.alerted?'Air marshal searching. Empty seats hide you. Cargo luggage has disguises and the holding cage.':'Sit in an empty passenger seat to hide. Keep clear of watchful passengers.'}</p>
-      <div class="now">${flight.ready?`Everyone to the rear side door: ${flight.atDoor}/${count}. Hold E together.`:'Keep the side door shut until every objective is complete.'}</div></div>`;
+      ${flight.kits.map(k=>`<div class="sub">Seat ${k.seat+1} · ${k.built?'hold bite to drag to the cockpit':parts.map((part,i)=>`${part} ${k.parts[i]?esc(flight.crew.find(p=>p.id===k.parts[i])?.name||'✓'):'○'}`).join(' · ')}</div>`).join('')}
+      <p>Find materials in pockets, luggage, and under seats. Gather the collectors and hold E to build.</p>
+      <div class="o">${ck(chutes===count)}Crew parachutes: ${chutes}/${count}</div>
+      <div class="o">${ck(saved===flight.cages.length)}Cages rescued: ${saved}/${flight.cages.length}${lost?` · ${lost} lost`:''}</div>
+      ${mine?`<div class="sub">Your seat: ${mine.seat+1} · ${mine.status==='jumped'?'jumped safely':mine.wearing?(mine.parachute?'chute on, spare in hand':'chute on'):mine.parachute?'put on your chute or attach it to a cage':'find a chute in cargo'}</div>`:''}
+      <p>${flight.alerted?'Air marshal searching. Hide in an empty seat or try cargo luggage for a disguise.':'Sit in an empty passenger seat to hide.'}</p>
+      <div class="now">${o.exit.open?'Side door open. Drag the cages to the door and jump when you’re ready.':'The jump door is at the rear of the passenger cabin.'}</div></div>`;
   }else if(o.stage==='city'){const city=o.parking.city;h=`<h4>Breakout City</h4><div class="detail"><div class="o">Explore stores and zoos: ${city.visited}/${city.destinations.length}</div><p>Selected destination: ${esc(city.selected)}</p>${city.destinations.map(d=>`<div class="sub">${d.visited?'✓':'○'} ${esc(d.name)}</div>`).join('')}<p>Park and climb out. Enter Cedar Bank for money, Second Paw Thrift for disguises, or Animal Control to rescue teammates.</p><p>Hold E near customers to pickpocket. Bite calls animal control: leave the bank before two minutes are up. Everyone must hold the vault wheel together to open it.</p></div>`;}else if(o.stage==='parking'){
     const lot=o.parking;
     h=`<h4 tabindex="0" id="obj-h">Parking Lot — Steal a car</h4><div class="detail"><div class="o">${ck(lot.keys.length>0||lot.unlocked)}Sneak behind a keeper and hold E to steal car keys.</div><div class="o">${ck(lot.unlocked)}Use the key fob to unlock and flash your car.</div><div class="o">${ck(lot.inCar===lot.need)}Get the whole crew aboard: ${lot.inCar}/${lot.need}</div><div class="o">${ck(o.exit.done)}Drive through the exit together.</div><div class="now">${lot.inCar===lot.need?'Drive through the bottom-right opening.':lot.unlocked?'Find the flashing car and get the crew aboard.':'Steal a key fob. Unlock flashes the lights; Panic sounds the alarm.'}</div><div class="sub">${lot.keepers} keepers are searching the lot.</div></div>`;
@@ -539,7 +555,7 @@ function updateHUD() {
 
   // prompts
   const pm = s.me;
-  $('#tbtn-b small').textContent=pm?.dragging!=null?'Dragging':'Bite / Dance';$('#tbtn-run').classList.toggle('unavailable',pm?.dragging!=null);$('#tbtn-run').setAttribute('aria-disabled',String(pm?.dragging!=null));
+  $('#tbtn-b small').textContent=pm?.dragging!=null||pm?.airDrag?'Dragging':'Bite / Dance';$('#tbtn-run').classList.toggle('unavailable',pm?.dragging!=null);$('#tbtn-run').setAttribute('aria-disabled',String(pm?.dragging!=null));
   updatePrisonUI(app.overlay?null:pm?.prison,s.time);updateArcadeUI(app.overlay?null:pm);
   const showingResults=app.overlay==='complete';
   updateLiveMap(showingResults?null:w);updateRescueUI(showingResults?null:s.rescue,showingResults?null:pm);
@@ -557,11 +573,13 @@ function updateHUD() {
     if (pm.pe&&!pm.carPush) ph += `<div class="prompt ${pm.pe.ok ? 'action' : 'no'}"><kbd>E</kbd> ${esc(pm.pe.t)}</div>`;
     if (pm.ps && (pm.ps.ok || !pm.pe)) ph += `<div class="prompt ${pm.ps.ok ? 'action' : 'no'}"><kbd>Space</kbd> ${esc(pm.ps.t)}</div>`;
     if(!pm.carPush){if(me?.mu)ph+='<div class="prompt no">Muzzled: hold B with a teammate to remove it, or rattle a garbage can three times.</div>';
+    else if(o.stage==='airborne')ph+=pm.airDrag?'<div class="prompt"><kbd>B</kbd> Keep holding and move to drag · release to let go</div>':'<div class="prompt"><kbd>B</kbd> Hold to drag a replica or cage</div>';
     else ph+=pm?.dragging!=null?'<div class="prompt"><kbd>B</kbd> Hold and move to drag · half speed · release to let go</div>':'<div class="prompt"><kbd>B</kbd> Bite nearby · hold away from people to dance</div>';
     if (pm.grace > 0 && o.stage!=='airborne') ph += `<div class="prompt">Keepers ignore you for ${Math.ceil(pm.grace)}s</div>`;}
   } else if (app.inGame) ph = '<div class="prompt">You are watching the mission</div>';
   if ($('#prompts').dataset.h !== ph) { $('#prompts').innerHTML = ph; $('#prompts').dataset.h = ph; }
-  $('#ability').hidden=o.stage==='airborne';$('#tbtn-sp').hidden=o.stage==='airborne';
+  $('#ability').hidden=o.stage==='airborne';$('#tbtn-sp').hidden=o.stage==='airborne'&&!pm?.flashlight;
+  $('#tbtn-sp small').textContent=o.stage==='airborne'?'Flashlight':'Ability';
   if (me) {
     const a = ANIMALS[me.a];
     $('#ab-name').textContent = a.ability;
@@ -702,12 +720,14 @@ function act(name, el) {
     case 'settings': overlayReturn = app.overlay; syncSettingsUI(); overlay('settings'); break;
     case 'settings-close': overlay(overlayReturn === 'pause' ? 'pause' : null); overlayReturn = null; break;
     case 'animals-back':
+      if(app.airRejoin)break;
       if (app.mode === 'solo') { if (app.link) { app.link.close(); app.link = null; } show('title'); }
       else if (app.lobby?.players.find((p) => p.id === app.myId)?.animal) { show('lobby'); renderLobby(); }
       else { toTitle(); }
       break;
     case 'animals-go': {
       if (!app.pickAnimal) return;
+      if(app.airRejoin){app.link?.send({t:'pick',animal:app.pickAnimal});break;}
       if (app.mode === 'solo') {
         if (!app.link) { app.link = new SoloLink(onMessage); app.link.create(myName()); }
         if(app.resumeCode){app.link.send({t:'checkpoint',code:app.resumeCode});app.resumeCode='';}

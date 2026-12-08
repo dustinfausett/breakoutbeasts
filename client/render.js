@@ -254,7 +254,8 @@ export class Renderer {
         if (t === T.WATER || t === T.POND) { const o = Math.floor((Math.sin(ph + x * 1.7 + y) + 1) * 5); ctx.fillRect(x * TS + o + 2, y * TS + 6 + ((x + y) % 2) * 4, 3, 1); }
       }
     }
-    const inView = (x, y, m = 2) => x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m;
+    const onDeck=(x,y)=>w.zoo.id!=='airborne'||(x>=bounds.x&&x<bounds.x+bounds.w&&y>=bounds.y&&y<bounds.y+bounds.h);
+    const inView = (x, y, m = 2) => onDeck(x,y)&&x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m;
 
     // plates
     w.defs.plates.forEach((p, i) => {
@@ -264,7 +265,7 @@ export class Renderer {
       if (p.heavy) { ctx.fillStyle = '#2a1a0a'; ctx.fillRect(p.x * TS + 6, p.y * TS + 6, 4, 1); ctx.fillRect(p.x * TS + 7, p.y * TS + 7, 2, 3); }
     });
     // gates
-    w.defs.gates.forEach((g, i) => this._drawGate(ctx, g, Number(snap.g[i])));
+    w.defs.gates.forEach((g,i)=>{if(g.tiles.some(([x,y])=>onDeck(x,y)))this._drawGate(ctx,g,Number(snap.g[i]));});
     // objects
     const keyActive = snap.obj.keys.active; const keyNeed = snap.obj.keys.need;
     w.defs.objects.forEach((o, i) => { if (inView(o.x, o.y)) this._drawObject(ctx, o, snap.os[i], { keyActive, keyNeed, now }); });

@@ -27,3 +27,81 @@ test('a stopped car offers a collision-free climb-out position and can be reente
 test('releasing the vault wheel or disconnecting an operator resets shared progress',()=>{const g=make(),crew=g.activePlayers();for(const p of crew){foot(g,p);p.x=g.zoo.bankLayout.wheel[0]+.5;p.y=g.zoo.bankLayout.wheel[1]+.5;p.input={e:true};g._objectInteraction(p,g.obj('vault-wheel')).run();}g._stepCity(2);assert.equal(g.vaultProgress,2);crew[1].connected=false;g._stepCity(2);assert.equal(g.vaultProgress,0);assert.equal(g.gate('city-vault').state,0);});
 test('city GPS routes follow street center lines and report upcoming turns',()=>{const g=make(1);g.vehicle.values.navigation='Cedar Bank';const gps=g.personal('p0').gps;assert.ok(gps.route.length>10);assert.match(gps.instruction,/turn/i);for(const [x,y] of gps.route.slice(1))assert.ok([12,50,88,126].includes(Math.floor(x))||[12,44,76,108].includes(Math.floor(y)));});
 test('removing an unavailable captive cannot strand teammates who already made both door hits',()=>{const g=make();for(const p of g.activePlayers())g._returnToEnclosure(p);g.players.get('p0').cageHits=2;g.removePlayer('p1');g._stepCity(TICK);assert.equal(g.players.get('p0').caged,false);});
+
+test('a usable cage lock wins in range and pickpocketing returns a step outside its reach',()=>{
+ const g=make(1),p=g.activePlayers()[0],lock=g.obj('release-rabbit');
+ foot(g,p,'petstore');
+ p.staffKeys=['petstore'];
+ p.y=lock.y+1.5;
+ const byLock=lock.x+.5;
+ const pedestrian={id:'near-lock',scene:'petstore',x:byLock+1.5,y:p.y,wallet:20};
+ g.humans=[pedestrian];
+
+ p.x=byLock+1.5;
+ assert.match(g.personal(p.id).pe.t,/pickpocket/);
+ g._interact(p);
+ assert.equal(p.hold.kind,'citySteal');
+ p.hold=null;
+
+ p.x=byLock+.9;
+ p.staffKeys=[];
+ assert.match(g.personal(p.id).pe.t,/pickpocket/);
+ p.staffKeys=['petstore'];
+ g._interact(p);
+ assert.equal(p.hold.kind,'rescueUnlock');
+ hold(g,p,2);
+ assert.equal(g.gate('rescue-rabbit').state,1);
+ assert.equal(p.money,0);
+ assert.equal(pedestrian.wallet,20);
+});
+
+test('city doors in both directions, zoo stairs, and an unlocked car take priority over theft',()=>{
+ const g=make(1),p=g.activePlayers()[0];
+ const setAt=(scene,o)=>{
+  foot(g,p,scene);
+  p.x=o.x+.5;p.y=o.y+.5;
+  g.humans=[{id:'near-activity',scene,x:p.x,y:p.y+.4,wallet:20,carId:'other-car'}];
+ };
+ setAt('street',g.obj('enter-bank'));
+ g._interact(p);
+ assert.equal(p.location,'bank');
+
+ setAt('bank',g.obj('leave-bank'));
+ g._interact(p);
+ assert.equal(p.location,'street');
+
+ setAt('zoo',g.obj('zoo-stairs-up'));
+ g._interact(p);
+ assert.equal(p.location,'zooUpper');
+
+ p.location='street';
+ p.x=g.vehicle.x;
+ p.y=g.vehicle.y+2.5;
+ g.humans=[{id:'near-car',scene:'street',x:p.x,y:p.y+.3,wallet:20,carId:'other-car'}];
+ g.vehicle.speed=1;
+ assert.match(g.interactTarget(p).text,/steal car keys/);
+ g.vehicle.speed=0;
+ g._interact(p);
+ assert.ok(p.inVehicle);
+ assert.equal(p.money,0);
+});
+
+test('keeping E held beside a keeper does not repeatedly activate an overlapping doorway',()=>{
+ const g=make(1),p=g.activePlayers()[0],door=g.obj('leave-bank');
+ foot(g,p,'bank');
+ const x=door.x+.5,y=door.y+.5;
+ Object.assign(p,{x,y,prevE:true,input:{e:true}});
+ const keeper={id:999,scene:'bank',x:x+1.3,y,dir:0,state:'patrol'};
+ g.staff=[keeper];
+ g.humans=[];
+ assert.ok(g._canSteal(p,keeper));
+ assert.match(g.interactTarget(p).text,/Return to city/);
+ g._stepPlayer(p,TICK);
+ assert.equal(p.location,'bank');
+ assert.equal(p.hold,null);
+ g.setInput(p.id,{e:false});
+ g._stepPlayer(p,TICK);
+ g.setInput(p.id,{e:true});
+ g._stepPlayer(p,TICK);
+ assert.equal(p.location,'street');
+});

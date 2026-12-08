@@ -1,5 +1,5 @@
 import {cellTarget,allTeamCaptive} from './team-capture.js';
-import {uniformTarget,uniformHold,uniformCrime,uniformHoldCrime,compromiseUniform} from './uniforms.js';
+import {uniformHold,uniformCrime,uniformHoldCrime,compromiseUniform} from './uniforms.js';
 import {initAirport,airportObject,airportCrime,stepAirport} from './airport.js';
 import {arcadeObject,arcadeHold,arcadeAction,arcadePersonal} from './arcade.js';
 import {stepRunway} from './runway.js';
@@ -74,20 +74,15 @@ export class CityGame extends ParkingGame{
   if(p.dragging!=null)return {text:'Hold Bite and move to drag; release to let go',idle:true};
   if(p.inVehicle||p.prisonGame!=null||p.capturedT>0||p.under||p.hop||p.slide)return null;
   if(p.caged&&['police','airport'].includes(p.cageDistrict)){const lock=this.objects.filter(o=>o.kind==='prisonLock'&&(o.prison==='airport'?p.location==='airport':p.location==='police')&&dist(p.x,p.y,o.x+.5,o.y+.5)<1.9).sort((a,b)=>dist(p.x,p.y,a.x+.5,a.y+.5)-dist(p.x,p.y,b.x+.5,b.y+.5))[0];return lock?prisonObject(this,p,lock):{text:`Open ${this.activePlayers().filter(q=>q.caged&&q.cageDistrict===p.cageDistrict).length} locks — one per captured animal`,idle:true};}
-  const uniform=uniformTarget(this,p);if(uniform)return uniform;
-  const key=this._staffKeyTarget(p);if(key)return key;
   const districtTarget=rescueTarget(this,p);if(districtTarget)return districtTarget;
   if(p.caged){const all=this.activePlayers().every(q=>q.caged&&q.capturedT<=0);if(!all)return {text:'A teammate must open the outside cage latch',idle:true};if(dist(p.x,p.y,...this.zoo.controlLayout.door.map(v=>v+.5))>2.5)return {text:'Everyone move to the cage door, then hold E to ram it twice each',idle:true};if(p.cageHits>=2)return {text:'Your two hits are done — wait for your teammates',idle:true};return {text:`Hold E: ram the cage door (${p.cageHits}/2)`,run:()=>{p.hold={kind:'cityRam',btn:'e',t:0,need:.9};}};}
+  const world=this._worldInteractTarget(p,1.7);if(world?.run)return world;
+  const car=carTarget(this,p);if(car?.run)return car;
+  const theft=this._theftTarget(p);if(theft)return theft;
   if(p.location==='street'){const n=this.humans.find(n=>n.scene==='street'&&n.carId&&!p.carKeys.includes(n.carId)&&this._near(p,n,1.8));if(n)return {text:'Hold E: steal car keys',run:()=>{p.hold={kind:'cityCarKey',btn:'e',human:n.id,t:0,need:1.1};}};}
-  if(p.location==='bank'){
-   const fixture=this.objects.find(o=>['cityDoor','vaultWheel','vaultCash'].includes(o.kind)&&dist(p.x,p.y,o.x+.5,o.y+.5)<1.7);if(fixture)return this._objectInteraction(p,fixture);
-
-  }
-   const human=this._cashPeople().find(n=>n.scene===p.location&&this._near(p,n)&&n.wallet>0&&(n.asleep||!n.picked));
-   if(human)return {text:human.asleep?'Hold E: take wallet ($20)':`Hold E: pickpocket ($${this._walletAmount(human)})`,run:()=>{p.hold={kind:'citySteal',btn:'e',human:human.id,t:0,need:human.asleep?.7:1.5};}};
-  const o=this.objects.filter(o=>o.kind!=='vehicle'&&dist(p.x,p.y,o.x+.5,o.y+.5)<1.7).sort((a,b)=>dist(p.x,p.y,a.x+.5,a.y+.5)-dist(p.x,p.y,b.x+.5,b.y+.5))[0];
-  if(o){const result=this._objectInteraction(p,o);if(result)return result;}
-  const car=carTarget(this,p);if(car)return car;return super.interactTarget(p);
+  const human=this._cashPeople().find(n=>n.scene===p.location&&this._near(p,n)&&n.wallet>0&&(n.asleep||!n.picked));
+  if(human)return {text:human.asleep?'Hold E: take wallet ($20)':`Hold E: pickpocket ($${this._walletAmount(human)})`,run:()=>{p.hold={kind:'citySteal',btn:'e',human:human.id,t:0,need:human.asleep?.7:1.5};}};
+  return world||car;
  }
  _objectInteraction(p,o){
   const activity=arcadeObject(this,p,o)||airportObject(this,p,o);if(activity)return activity;

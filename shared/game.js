@@ -340,7 +340,7 @@ export class Game {
 
     if (!p.hold&&p.dragging==null) {
       if (spEdge) this._useAbility(p);
-      if (eEdge || (inp.e && this.staff.some(s=>this._canSteal(p,s)))) this._interact(p);
+      if (eEdge || (inp.e && this.staff.some(s=>this._canSteal(p,s)))) this._interact(p,!eEdge);
     }
 
     // movement
@@ -627,6 +627,14 @@ export class Game {
     const cell=cellTarget(this,p);if(cell)return cell;
     if(p.dragging!=null)return {text:'Hold Bite and move to drag; release to let go',idle:true};
     if (p.capturedT > 0 || p.under || p.hop || p.slide) return null;
+    const target=this._worldInteractTarget(p);
+    if(target?.run)return target;
+    return this._theftTarget(p)||target;
+  }
+
+  _theftTarget(p){return uniformTarget(this,p)||this._staffKeyTarget(p);}
+
+  _worldInteractTarget(p,range=INTERACT_RANGE){
     const [px, py] = this.ptile(p);
     if(p.muzzled){
       const friend=this.npcs.find(n=>n.state==='free' && dist(p.x,p.y,n.x,n.y)<1.35 &&
@@ -635,9 +643,6 @@ export class Game {
         p.hold={kind:'muzzleHelp',btn:'e',npcEnc:friend.enc,t:0,need:2.5};
       }};
     }
-    const uniform=uniformTarget(this,p);if(uniform)return uniform;
-    const key=this._staffKeyTarget(p);
-    if(key)return key;
     // Wading and reaching are natural movement interactions; Space throws the voice.
     if(p.animal==='flamingo'){
       const [dx,dy]=DIRS[p.face];
@@ -658,15 +663,18 @@ export class Game {
     // Assigned door stands must stay usable beside courtyard props.
     const door=this.objects.find(o=>o.kind==='controlDoor'&&o.stand?.[0]===px&&o.stand?.[1]===py);
     if(door)return this._objectInteraction(p,door);
-    // nearest object
-    let best = null, bd = INTERACT_RANGE;
-    for (const o of this.objects) {
-      const d = dist(p.x, p.y, o.x + 0.5, o.y + 0.5);
-      if (d < bd) { bd = d; best = o; }
+    const nearby=[];
+    for(const o of this.objects){
+      if(this.zooId==='city'&&o.kind==='vehicle')continue;
+      const distance=dist(p.x,p.y,o.x+.5,o.y+.5);
+      if(distance<range)nearby.push({o,distance});
     }
-    if (best) {
-      const r = this._objectInteraction(p, best);
-      if (r) return r;
+    nearby.sort((a,b)=>a.distance-b.distance);
+    let hint=null;
+    for(const {o} of nearby){
+      const target=this._objectInteraction(p,o);
+      if(target?.run)return target;
+      hint??=target;
     }
     // elephant trunk pull
     if (p.animal === 'elephant') {
@@ -678,10 +686,10 @@ export class Game {
         if (crateCanEnter(this.tileAt(px, py)) && canOccupy(this, 'elephant', bx + 0.5, by + 0.5, null)) {
           return { text: 'Pull crate with trunk', run: () => { c.x = px; c.y = py; p.x = bx + 0.5; p.y = by + 0.5; p.face = d; this.rebuildBlock(); this.emit({ k: 'push', x: px, y: py }); } };
         }
-        return { text: 'No room to pull', idle: true };
+        return hint||{ text: 'No room to pull', idle: true };
       }
     }
-    return null;
+    return hint;
   }
 
   _objectInteraction(p, o) {
@@ -760,10 +768,10 @@ export class Game {
     return null;
   }
 
-  _interact(p) {
+  _interact(p,continueSteal=false) {
     if (p.shell) { this.msg(p, 'Pop out of your shell first (Space)'); return; }
     const t = this.interactTarget(p);
-    if (!t) return;
+    if (!t || (continueSteal && !t.repeatSteal)) return;
     if (t.run) t.run(); else if (t.idle) this.msg(p, t.text);
   }
 
@@ -931,7 +939,7 @@ export class Game {
     if(!guard)return null;
     const hasCarFob=guard.police&&guard.carId;
     const label=hasCarFob?'police car keys':this.zooId==='parking'?'car keys':'cage keys';
-    return {text:`Hold E: steal ${label} from behind`,run:()=>{
+    return {text:`Hold E: steal ${label} from behind`,repeatSteal:true,run:()=>{
       p.hold={kind:'steal',btn:'e',staff:guard.id,t:0,need:hasCarFob?1.1:.9};
     }};
   }

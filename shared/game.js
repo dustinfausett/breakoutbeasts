@@ -7,6 +7,7 @@ import {freeDigTarget,digAction,finishGroundDig,smashTarget,finishTerrainHit,ref
 // Authoritative game simulation for one mission. Runs on the server for online rooms and in the
 // browser for solo play, so both modes share exactly the same rules.
 
+import {stepDances} from './dance.js';
 import { makeKeepers, zooKeeperCount } from './staff.js';
 import { initControlRoom, controlPublic, controlPersonal, enterControlRoom, controlAction, stepControlRoom } from './control-room.js';
 import { T, tileBlocksVision, animalCanEnter, staffCanEnter, npcCanEnter, crateCanEnter, DIRS, DIR_LIST } from './tiles.js';
@@ -268,6 +269,7 @@ export class Game {
     ensureCellBins(this);pauseDraggedStaff(this,dt);
     this.time += dt; this.tick++;
     for (const pid of this.order) this._stepPlayer(this.players.get(pid), dt);
+    stepDances(this,dt);
     stepCaptureCalm(this,dt);
     this._stepGates(dt);
     this._stepParts();
@@ -325,7 +327,11 @@ export class Game {
     if (p.slide) { this._stepSlide(p, dt); this._postMove(p, dt); return; }
 
     if(p.flinch>0)return;
-    if(!grabSleepingStaff(this,p)&&bEdge){this._bite(p);grabSleepingStaff(this,p);}
+    if (!p.dance && !grabSleepingStaff(this,p) && bEdge) {
+      const bit=this._bite(p);
+      if (bit) grabSleepingStaff(this,p);
+      else if (!p.hold) p.dance={since:this.time,scene:p.location||'street'};
+    }
     // continue holds
     if (p.hold) this._continueHold(p, inp, dt);
 
@@ -931,27 +937,30 @@ export class Game {
 
   _bite(p) {
     if(p.capturedT>0 || p.under || p.hop || p.slide || p.shell)return;
-    if(p.muzzled){this.msg(p,'Your muzzle prevents biting. A teammate can bite it off.');return;}
     const [fx,fy]=DIRS[p.face];
-    const near=q=>dist(p.x,p.y,q.x,q.y)<1.75 && (q.x-p.x)*fx+(q.y-p.y)*fy>-.35 &&
+    const near=q=>(q.location||q.scene||'street')===(p.location||'street')&&!q.inCar&&!q.inVehicle&&dist(p.x,p.y,q.x,q.y)<1.75 && (q.x-p.x)*fx+(q.y-p.y)*fy>-.35 &&
       lineOfSight(p.x,p.y,q.x,q.y,(x,y)=>this.visionBlocked(x,y));
     const friend=this.activePlayers().find(q=>q!==p && q.connected && q.capturedT<=0 && !q.under && near(q));
+    const s=this.staff.find(q=>near(q) && !q.permanentDown && !(q.downUntil>this.time));
+    const npc=this.npcs.find(near);
+    if (!friend&&!s&&!npc) return false;
+    if(p.muzzled){this.msg(p,'Your muzzle prevents biting. A teammate can bite it off.');return true;}
     p.biteCool=0;p.biteAnimT=.4;p.hold=null;
     if(friend){
       if(friend.muzzled){p.hold={kind:'muzzleHelp',btn:'b',target:friend.id,t:0,need:2.5};this.msg(p,'Hold B and stay close to chew off the muzzle.');}
       else {friend.flinch=.3;this.emit({k:'nip',pid:friend.id});}
-      return;
+      return true;
     }
-    const s=this.staff.find(q=>near(q) && !(q.downUntil>this.time));
     if(s){
       s.downUntil=this.time+30;s.state='unconscious';s.target=null;s.path=null;uniformCrime(this,p);
       this.permanentAlert=true;this._raiseAlert();
       this.noise(s.x,s.y,12,p);
       this.emit({k:'bitten',id:s.id,pid:p.id,x:s.x,y:s.y});
-      return;
+    } else {
+      npc.flinch=.5;
+      this.emit({k:'nip',x:npc.x,y:npc.y});
     }
-    const npc=this.npcs.find(near);
-    if(npc){npc.flinch=.5;this.emit({k:'nip',x:npc.x,y:npc.y});}
+    return true;
   }
 
   _fireDart(s,p,cfg) {
@@ -1379,7 +1388,7 @@ export class Game {
       pd: this.plates.map((p) => (p.down ? 1 : 0)),
       pl: this.order.map((id) => {
         const p = this.players.get(id);
-        return { id, uniform:p.uniform||null, skin:monsterSkin(p.name), dragging:p.dragging, stamina:r2(p.stamina), staminaYellow:!!p.staminaYellow, exhausted:!!p.exhausted, n: p.name, a: p.animal, x: r2(p.x), y: r2(p.y), f: p.face, s: this.playerFlags(p), c: p.carry, room:!!p.inControlRoom, mu:!!p.muzzled,ba:(p.biteAnimT||0)>0||p.hold?.kind==='muzzleHelp', ck:p.cageKeys, supplies:p.materials, act: p.active, con: p.connected, wb: r2(p.wobble), mv: p.moving ? 1 : 0, hp: p.hop ? p.hop.kind : null, hk: p.hold ? p.hold.kind : null };
+        return { id, uniform:p.uniform||null, skin:monsterSkin(p.name), dragging:p.dragging, stamina:r2(p.stamina), staminaYellow:!!p.staminaYellow, exhausted:!!p.exhausted, n: p.name, a: p.animal, x: r2(p.x), y: r2(p.y), f: p.face, s: this.playerFlags(p), c: p.carry, room:!!p.inControlRoom, mu:!!p.muzzled,da:!!p.dance,ba:(p.biteAnimT||0)>0||p.hold?.kind==='muzzleHelp', ck:p.cageKeys, supplies:p.materials, act: p.active, con: p.connected, wb: r2(p.wobble), mv: p.moving ? 1 : 0, hp: p.hop ? p.hop.kind : null, hk: p.hold ? p.hold.kind : null };
       }),
       permanent:this.permanentAlert,
       darts:this.darts.map(d=>({x:r2(d.x),y:r2(d.y),dx:d.dx,dy:d.dy})),

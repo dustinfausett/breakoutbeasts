@@ -1,6 +1,6 @@
 import {compromiseUniform} from './uniforms.js';
 import {stepCarArrests,resetPoliceWhenJailed} from './vehicle-police.js';
-import {makeKeepers} from './staff.js';
+import {makeKeepers,streetResponseCount} from './staff.js';
 import {stepTraffic} from './traffic.js';
 import {carsOverlap} from './car-pushing.js';
 import {dist} from './util.js';
@@ -23,7 +23,7 @@ function addPatrolCars(g){if(g.cars.filter(c=>c.police).length>=12)return;const 
  }
  const available=g.cars.filter(c=>c.police&&!c.stolen);for(const [i,s] of g.staff.filter(s=>s.police&&!s.airport&&!s.carId).entries())if(available.length)s.carId=available[i%available.length].id;
 }
-export function startPolicePatrols(g){g.police.normalCount=g.police.normalCount||Math.min(4+Math.floor(g.activePlayers().length/2),g.staff.filter(s=>s.police&&!s.airport&&!s.permanentDown).length);g.police.normalBankCount=g.staff.filter(s=>s.police&&s.scene==='bank').length;g.police.active=true;g.police.nextBackup=g.time+45;let baseline=0;for(const s of g.staff)if(s.police&&!s.airport&&!s.permanentDown)s.reinforcement=baseline++>=g.police.normalCount;addPatrolCars(g);}
+export function startPolicePatrols(g){g.police.normalCount=g.police.normalCount||Math.min(2+streetResponseCount(g.activePlayers().length),g.staff.filter(s=>s.police&&!s.airport&&!s.permanentDown).length);g.police.normalBankCount=g.staff.filter(s=>s.police&&s.scene==='bank').length;g.police.active=true;g.police.nextBackup=g.time+45;let baseline=0;for(const s of g.staff)if(s.police&&!s.airport&&!s.permanentDown)s.reinforcement=baseline++>=g.police.normalCount;addPatrolCars(g);}
 export function stepPoliceCar(g,car,dt){const s=g.staff.find(s=>s.id===car.driver);if(s&&(s.scene||'street')!=='street'){car.speed=0;return;}if(!s||s.downUntil>g.time){car.speed=0;if(s&&s.inCar)dismount(g,car,s);return;}
  if(car.patrolPhase==='driving'){s.inCar=true;stepTraffic(g,car,dt);s.x=car.x;s.y=car.y;s.dir=car.angle;if(g.time>=car.phaseUntil||s.state==='chase'){dismount(g,car,s);car.patrolPhase='walking';car.phaseUntil=g.time+22;}return;}
  car.speed=0;if(g.time<car.phaseUntil||s.state==='chase')return;

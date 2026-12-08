@@ -1,3 +1,4 @@
+import {gatherDanceCrowd,stepDanceSpectator} from './dance.js';
 import {bfs,dist} from './util.js';
 import {staffCanEnter} from './tiles.js';
 function open(g,x,y,scene){if(scene==='airport'&&g.inRect(x+.5,y+.5,g.zoo.airportLayout.holding))return false;const r=scene==='street'?[2,2,157,124]:g.zoo.interiors[scene]?.rect;return r&&x>r[0]&&x<r[2]&&y>r[1]&&y<r[3]&&staffCanEnter(g.tileAt(x,y))&&!g.entSolid[y*g.w+x];}
@@ -10,7 +11,14 @@ export function initCrowds(g){
 }
 export function panicCrowd(g,p){for(const n of g.humans)if((n.scene||'bank')===p.location&&!n.asleep){n.panic={x:p.x,y:p.y,until:g.time+120};n.path=null;n.wait=0;}}
 export function stepCrowds(g,dt){
- for(const n of g.humans){n.moving=false;if(n.asleep)continue;const scene=n.scene||'bank';if(n.phoneUntil>g.time)continue;if(n.wait>0){n.wait-=dt;continue;}
+ for(const p of g.activePlayers()){
+  if(!p.dance||p.dance.gathered||g.time-p.dance.since<3-1e-8)continue;
+  p.dance.gathered=true;
+  gatherDanceCrowd(g,p,(x,y)=>open(g,x,y,p.location));
+ }
+ for(const n of g.humans){n.moving=false;
+  if(stepDanceSpectator(g,n,dt,(x,y)=>open(g,x,y,n.scene)))continue;
+  if(n.asleep)continue;const scene=n.scene||'bank';if(n.phoneUntil>g.time)continue;if(n.wait>0){n.wait-=dt;continue;}
   if(!n.path?.length){let target;
    if(n.panic){if(n.panic.until<g.time)n.panic=null;else{const pts=Array.from({length:8},()=>point(g,scene,n)).filter(Boolean);target=pts.sort((a,b)=>dist(...b,n.panic.x,n.panic.y)-dist(...a,n.panic.x,n.panic.y))[0];}}
    if(!target&&n.visitor&&g.rng()<.55){const a=g.rescue.animals.filter(a=>a.scene===scene&&a.state==='caged');const animal=a[Math.floor(g.rng()*a.length)];if(animal){const o=g.obj('release-'+animal.id);const candidate=o?.stand||[o?.x,o?.y];if(candidate&&open(g,...candidate,scene)){target=candidate;n.watch=[animal.x,animal.y];}}}

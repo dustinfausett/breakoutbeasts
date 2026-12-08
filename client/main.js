@@ -400,7 +400,8 @@ function handleEvent(ev) {
     case 'prisonescape': caption('Police alerted! You have 20 seconds to get away.','alert');break;
     case 'prisonopen': caption('The police prison door is open!','good');break;
     case 'controlcalled': caption(ev.kind==='police'?`Vault alarm! Police arrive in ${Math.ceil(ev.seconds||30)} seconds.`:'Animal control called! Get out of the bank within 2 minutes.','alert');break;
-    case 'controlarrived': caption(ev.kind==='police'?'Police arrived! They are searching the bank and streets.':'Animal control arrived! Anyone still in the bank is captured.','alert');break;
+    case 'controlarrived': caption(ev.kind==='police'?(ev.repeat?'Police returned through the bank entrance!':'Police arrived! They are searching the bank and streets.'):'Animal control arrived! Anyone still in the bank is captured.','alert');break;
+    case 'bankpoliceleft': caption('Police left. The vault is still open.','good');break;
     case 'vaultopen': caption('The vault is open — grab the money!','good');break;
     case 'cityrescue': caption('The animal-control cage is open!','good');break;
     case 'cityvisit': caption(`Discovered ${ev.name}!`, 'good');break;
@@ -521,7 +522,7 @@ function updateHUD() {
 
   // prompts
   const pm = s.me;
-  $('#tbtn-b small').textContent=pm?.dragging!=null?'Dragging':'Bite';$('#tbtn-run').classList.toggle('unavailable',pm?.dragging!=null);$('#tbtn-run').setAttribute('aria-disabled',String(pm?.dragging!=null));
+  $('#tbtn-b small').textContent=pm?.dragging!=null?'Dragging':'Bite / Dance';$('#tbtn-run').classList.toggle('unavailable',pm?.dragging!=null);$('#tbtn-run').setAttribute('aria-disabled',String(pm?.dragging!=null));
   updatePrisonUI(app.overlay?null:pm?.prison,s.time);updateArcadeUI(app.overlay?null:pm);
   const showingResults=app.overlay==='complete';
   updateLiveMap(showingResults?null:w);updateRescueUI(showingResults?null:s.rescue,showingResults?null:pm);
@@ -539,7 +540,7 @@ function updateHUD() {
     if (pm.pe&&!pm.carPush) ph += `<div class="prompt ${pm.pe.ok ? 'action' : 'no'}"><kbd>E</kbd> ${esc(pm.pe.t)}</div>`;
     if (pm.ps && (pm.ps.ok || !pm.pe)) ph += `<div class="prompt ${pm.ps.ok ? 'action' : 'no'}"><kbd>Space</kbd> ${esc(pm.ps.t)}</div>`;
     if(!pm.carPush){if(me?.mu)ph+='<div class="prompt no">Muzzled: hold B with a teammate to remove it, or rattle a garbage can three times.</div>';
-    else ph+=pm?.dragging!=null?'<div class="prompt"><kbd>B</kbd> Hold and move to drag · half speed · release to let go</div>':'<div class="prompt"><kbd>B</kbd> Bite / hold to drag unconscious staff or remove a friend’s muzzle</div>';
+    else ph+=pm?.dragging!=null?'<div class="prompt"><kbd>B</kbd> Hold and move to drag · half speed · release to let go</div>':'<div class="prompt"><kbd>B</kbd> Bite nearby · hold away from people to dance</div>';
     if (pm.grace > 0) ph += `<div class="prompt">Keepers ignore you for ${Math.ceil(pm.grace)}s</div>`;}
   } else if (app.inGame) ph = '<div class="prompt">You are watching the mission</div>';
   if ($('#prompts').dataset.h !== ph) { $('#prompts').innerHTML = ph; $('#prompts').dataset.h = ph; }

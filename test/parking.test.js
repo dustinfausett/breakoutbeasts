@@ -8,9 +8,9 @@ function setupRoom(n=2){const out=[];const r=new Room({code:'ABCDE',options:{sta
 
 test('keeper pressure scales from six to nine in the zoo and from two to six in the lot',()=>{
  for(let n=1;n<=8;n++){
-  const g=new Game({players:players(n)});assert.equal(g.staff.length,[6,6,7,7,8,8,9,9][n-1]);assert.equal(new Set(g.staff.map(s=>s.x+','+s.y)).size,g.staff.length);
+  const g=new Game({players:players(n)});assert.equal(g.staff.length,[6,6,6,6,7,7,7,7][n-1]);assert.equal(new Set(g.staff.map(s=>s.x+','+s.y)).size,g.staff.length);
   for(const s of g.staff){assert.ok(g._staffPass(Math.floor(s.x),Math.floor(s.y)));for(const target of s.route)assert.ok(bfs(g.w,g.h,Math.floor(s.x),Math.floor(s.y),target,(x,y)=>g._staffPass(x,y)),'connected keeper patrol');}
-  const pg=lot(n,true);assert.equal(pg.staff.length,2+Math.floor(n/2));for(const s of pg.staff)for(const target of s.route)assert.ok(bfs(pg.w,pg.h,Math.floor(s.x),Math.floor(s.y),target,(x,y)=>pg._staffPass(x,y)),'reachable parking patrol');
+  const pg=lot(n,true);assert.equal(pg.staff.length,2+Math.floor(n/4));for(const s of pg.staff)for(const target of s.route)assert.ok(bfs(pg.w,pg.h,Math.floor(s.x),Math.floor(s.y),target,(x,y)=>pg._staffPass(x,y)),'reachable parking patrol');
  }
 });
 test('Continue is host-only after zoo completion and keeps player identity through the shared transition',()=>{

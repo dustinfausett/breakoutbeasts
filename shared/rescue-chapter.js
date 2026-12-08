@@ -6,9 +6,10 @@ import {TOOLS} from './hardware.js';
 import {enterCityAnimal,stepCityAnimal} from './city-movement.js';
 import {hasTool} from './hardware.js';
 import {RESCUE_SPECIES,RESCUE_NAMES,RESCUE_SCENES,PLANE_JOBS} from './rescue-data.js';
-import {dist,bfs,lineOfSight,angleDiff} from './util.js';
+import {dist,bfs,lineOfSight} from './util.js';
+import {pedestrianCanSee} from './vision.js';
 import {DIRS,staffCanEnter} from './tiles.js';
-import {makeKeepers} from './staff.js';
+import {makeKeepers,zooKeeperCount} from './staff.js';
 import {CLOTHES,isDisguised,disguiseSignature} from './wardrobe.js';
 export const isRescueScene=scene=>RESCUE_SCENES.includes(scene);
 const fingerprint=disguiseSignature;
@@ -21,14 +22,14 @@ export function initRescue(g,staff=true){
  g.rescue={animals:d.cages.map(c=>({...c,x:c.home[0]+.5,y:c.home[1]+.5,state:'caged',path:null,face:'right',moving:false})),fuses:new Set(),inserted:new Set(),teamTimers:{},panels:{},signal:false,reports:[],wanted:new Set(),description:'',cageProgress:0,roster:active(g).map(p=>p.id).join('|'),flight:{aboard:new Set(),values:{},travel:0,x:116,y:397,phase:'boarding'}};
  for(const p of active(g))newPanel(g,p);
  for(const [i,[scene,x,y]] of d.visitors.entries())g.humans.push({id:'visitor'+i,scene,x:x+.5,y:y+.5,home:[x+.5,y+.5],angle:0,wallet:0,asleep:false,picked:false,phase:i,color:i%4,visitor:true});
- if(staff){const guards=makeKeepers(d.routes,6+Math.floor((active(g).length-1)/2));guards.forEach((s,i)=>{s.id=100+i;s.scene=d.routes[i%d.routes.length].scene;});g.staff.push(...guards);}
+ if(staff){const guards=makeKeepers(d.routes,zooKeeperCount(active(g).length));guards.forEach((s,i)=>{s.id=100+i;s.scene=d.routes[i%d.routes.length].scene;});g.staff.push(...guards);}
 }
 function newPanel(g,p){g.rescue.panels[p.id]=stationPanel(g,g.order.indexOf(p.id));}
 function routeClues(g){routeStationClues(g,g.rescue.panels);}
 
 export function exposeRescue(g,p){if(p.uniform&&!uniformWitnessed(g,p))return;if(p.uniform)compromiseUniform(g,p.uniform);p.disguiseBlown=true;g.rescue.wanted.add(fingerprint(p));}
 export function wantedInRescue(g,p){return g.rescue?.wanted.has(fingerprint(p));}
-function report(g,p){if(p.hidden||p.under||p.capturedT>0)return;const r=g.rescue,key=fingerprint(p);if(r.wanted.has(key)||r.reports.some(q=>q.key===key))return;const witness=g.humans.find(n=>n.visitor&&n.scene===p.location&&!n.asleep&&dist(n.x,n.y,p.x,p.y)<8&&Math.abs(angleDiff(Math.atan2(p.y-n.y,p.x-n.x),n.angle))<1.25&&lineOfSight(n.x,n.y,p.x,p.y,(x,y)=>g.visionBlocked(x,y)));if(!witness)return;witness.phoneUntil=g.time+3;const clothes=['hat','shirt','pants'].map(slot=>CLOTHES.find(c=>c.id===p.outfit?.[slot])?.name||'no '+slot);r.reports.push({key,uniform:p.uniform||null,due:g.time+3,description:`${p.animal}: ${p.uniform?p.uniform+' uniform':clothes.join(', ')}`,scene:p.location});g.emit({k:'visitorcalling',pid:p.id});}
+function report(g,p){if(p.hidden||p.under||p.capturedT>0)return;const r=g.rescue,key=fingerprint(p);if(r.wanted.has(key)||r.reports.some(q=>q.key===key))return;const witness=g.humans.find(n=>n.visitor&&n.scene===p.location&&pedestrianCanSee(g,n,p));if(!witness)return;witness.phoneUntil=g.time+3;const clothes=['hat','shirt','pants'].map(slot=>CLOTHES.find(c=>c.id===p.outfit?.[slot])?.name||'no '+slot);r.reports.push({key,uniform:p.uniform||null,due:g.time+3,description:`${p.animal}: ${p.uniform?p.uniform+' uniform':clothes.join(', ')}`,scene:p.location});g.emit({k:'visitorcalling',pid:p.id});}
 export function rescueBite(g,p){
  if(!isRescueScene(p.location)||p.caged||p.muzzled||p.capturedT>0||p.chapterStation!=null||p.inPlane||p.under||p.hop||p.slide||p.shell)return false;
  const [fx,fy]=DIRS[p.face],n=g.humans.find(n=>n.visitor&&n.scene===p.location&&!n.asleep&&dist(p.x,p.y,n.x,n.y)<1.75&&(n.x-p.x)*fx+(n.y-p.y)*fy>-.35&&lineOfSight(p.x,p.y,n.x,n.y,(x,y)=>g.visionBlocked(x,y)));

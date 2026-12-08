@@ -22,6 +22,26 @@ export async function run(){
   R.ok('the bank stays clear until the police countdown expires',!g.controlArrived&&!g.staff.some(s=>s.scene==='bank'));
   for(let i=0;i<1/TICK;i++)g.step(TICK);
   R.ok('police arrive when the thirty-second timer finishes',g.controlArrived&&g.staff.filter(s=>s.scene==='bank'&&s.police).length===2);
+  g._enter(p,'street','bank');
+  g._stepCity(120);
+  R.ok('an empty bank clears the police and leaves the vault open',!g.staff.some(s=>s.bankResponse)&&g.gate('city-vault').state===1);
+  g._enter(p,'bank');
+  p.x=27.5;p.y=138.5;
+  await waitFor(()=>g.controlLimit===20);
+  await waitFor(()=>page.locator('#control-countdown progress').getAttribute('max').then(v=>v==='20'));
+  R.ok('entering the open vault again displays twenty seconds',g.controlAlarm>18&&!g.staff.some(s=>s.scene==='bank'));
+  g._stepCity(20);
+  const [doorX,doorY]=g.zoo.interiors.bank.exit;
+  R.ok('returning police enter through the bank door',g.staff.filter(s=>s.scene==='bank'&&s.police&&s.x>=doorX&&s.x<doorX+2&&Math.floor(s.y)===doorY).length===2);
+
+  g.staff=[];
+  Object.assign(p,{x:15.5,y:145.5,face:'right',safe:[15.5,145.5]});
+  Object.assign(n,{x:15.5,y:151.5,asleep:false,panic:null,wait:999});
+  await page.keyboard.down('KeyB');
+  await waitFor(()=>p.dance&&n.danceWatch?.dancer===p,{what:'a pedestrian notices the dancer'});
+  R.ok('holding B distracts a pedestrian and shows dancing in the online snapshot',await page.evaluate(()=>window.__bb.app.world.snap.pl.some(p=>p.da)));
+  await page.keyboard.up('KeyB');
+  await waitFor(()=>!p.dance&&!n.danceWatch,{what:'release ends the dance'});
   R.ok('bank interaction and timer display have no browser errors',errors.length===0,errors.join(' | '));
  }finally{await browser.close();await srv.close();}return R;
 }

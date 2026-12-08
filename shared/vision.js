@@ -1,5 +1,13 @@
 // Forward-facing animal vision. Unlike keeper vision it has no distance cap.
 import { DIRS } from './tiles.js';
+import {angleDiff,dist,lineOfSight} from './util.js';
+
+export const PEDESTRIAN_VISION={range:8,halfAngle:1.25};
+export function pedestrianCanSee(world,n,p){
+  return !n.asleep && dist(n.x,n.y,p.x,p.y)<PEDESTRIAN_VISION.range &&
+    Math.abs(angleDiff(Math.atan2(p.y-n.y,p.x-n.x),n.angle||0))<PEDESTRIAN_VISION.halfAngle &&
+    lineOfSight(n.x,n.y,p.x,p.y,(x,y)=>world.visionBlocked(x,y));
+}
 
 export function animalCanSee(world, animal, x, y) {
   const [fx, fy] = animal.angle==null?DIRS[animal.face || animal.f || 'down']:[Math.cos(animal.angle),Math.sin(animal.angle)];

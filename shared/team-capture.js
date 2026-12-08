@@ -47,14 +47,14 @@ function disperse(g){for(const p of g.activePlayers())if(p.prisonGame!=null)canc
  }
 }
 function reduceExtras(g,dt){if(g.time<g.alertUntil||g.permanentAlert){g.calmStaffTime=0;return;}g.calmStaffTime=(g.calmStaffTime||0)+dt;if(g.calmStaffTime<EXTRA_GUARD_INTERVAL)return;
- const extra=g.staff.filter(s=>s.reinforcement&&!s.draggedBy&&!g.activePlayers().some(p=>(p.hold?.staff===s.id||p.hold?.human===s.id))).sort((a,b)=>dist(b.x,b.y,...[g.activePlayers()[0]?.x||0,g.activePlayers()[0]?.y||0])-dist(a.x,a.y,...[g.activePlayers()[0]?.x||0,g.activePlayers()[0]?.y||0]))[0];
+ const extra=g.staff.filter(s=>s.reinforcement&&!s.bankResponse&&!s.draggedBy&&!g.activePlayers().some(p=>(p.hold?.staff===s.id||p.hold?.human===s.id))).sort((a,b)=>dist(b.x,b.y,...[g.activePlayers()[0]?.x||0,g.activePlayers()[0]?.y||0])-dist(a.x,a.y,...[g.activePlayers()[0]?.x||0,g.activePlayers()[0]?.y||0]))[0];
  if(!extra){g.calmStaffTime=0;return;}g.calmStaffTime=0;g.staff=g.staff.filter(s=>s!==extra);
  if(g.cars){g.cars=g.cars.filter(c=>!(c.police&&!c.stolen&&c.driver===extra.id&&!g.activePlayers().some(p=>p.inVehicle&&p.vehicleId===c.id)));g.rebuildBlock();}
 }
 export function stepCaptureCalm(g,dt){
  for(const p of g.activePlayers())if(p.teamCaptive&&p.capturedT<=0&&!p.caged&&!g.inOwnEnclosure(p))p.teamCaptive=false;
  const all=allTeamCaptive(g),caught=allTeamCaught(g),was=g.allTeamCaptured,wasInCells=g.allInCells;g.allTeamCaptured=caught;g.allInCells=all;
- if(caught){g.alertScale=0;g.alertUntil=g.time;g.permanentAlert=false;g.darts=[];g.checks=[];g.controlAlarm=null;g.bankBiteReported=false;g.localControl=[];if(g.police){g.police.backupQueue=[];g.police.suspicions.clear();}if(!was||all&&!wasInCells)disperse(g);}
+ if(caught){g.alertScale=0;g.alertUntil=g.time;g.permanentAlert=false;g.darts=[];g.checks=[];if(g.controlKind!=='police')g.controlAlarm=null;g.bankBiteReported=false;g.localControl=[];if(g.police){g.police.backupQueue=[];g.police.suspicions.clear();}if(!was||all&&!wasInCells)disperse(g);}
  const crew=g.activePlayers(),ready=all&&crew.every(p=>p.connected&&p.hold?.kind==='teamWall'&&p.input.e&&wallValid(g,p,p.hold));
  g.teamWallProgress=ready?(g.teamWallProgress||0)+dt:0;for(const p of crew)if(p.hold?.kind==='teamWall')p.hold.t=g.teamWallProgress;
  if(g.teamWallProgress>=WALL_HOLD_SECONDS)releaseTeam(g);

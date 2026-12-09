@@ -260,7 +260,7 @@ export class AirborneGame extends Game {
   }
 
   _airHold(o,text,need,p){
-    return {text,run:()=>{p.hold={kind:'airborne',obj:o.id,btn:'e',t:0,need};}};
+    return {text,run:()=>{p.hold={kind:'airborne',obj:o.id,state:o.state,btn:'e',t:0,need};}};
   }
 
   _airTarget(p,o){
@@ -283,7 +283,10 @@ export class AirborneGame extends Game {
           [p.x,p.y]=center([o.x,o.y]);p.hiddenSeat=o.index;p.hidden=true;
         }};
       }
-      case 'airUnderSeat':return p.searchedSeats?.has(o.id)?null:hold('Hold E to search under the seat',1);
+      case 'airUnderSeat':
+        if(!this.availableKit(p,2))return null;
+        if(o.state)return hold('Hold E to pick up the replica fabric',.65);
+        return p.searchedSeats?.has(o.id)?null:hold('Hold E to search under the seat',1);
       case 'airCockpitSeat':
         return o.index===p.airSeat?hint(p.decoy?'Your replica is in place':'Drag your replica to this seat'):null;
       case 'airParachute':
@@ -310,7 +313,7 @@ export class AirborneGame extends Game {
     }
     if(h.kind!=='airborne'){super._continueHold(p,inp,dt);return;}
     const o=this.obj(h.obj);
-    if(!inp.e||!p.connected||moveIntent(inp)||p.caged||!at(p,o)){
+    if(!inp.e||!p.connected||moveIntent(inp)||p.caged||!at(p,o)||o.kind==='airUnderSeat'&&o.state!==h.state){
       p.hold=null;return;
     }
     h.t+=dt;
@@ -325,8 +328,13 @@ export class AirborneGame extends Game {
     switch(o.kind){
       case 'airSeat':this._pickPassenger(p,o);break;
       case 'airUnderSeat':
-        if(this.collectPart(p,2))(p.searchedSeats??=new Set()).add(o.id);
-        else this.msg(p,'Nothing you can use for a replica right now.');
+        if(!o.state){
+          o.state=1;
+          this.msg(p,'Replica fabric found. Release E, then hold E to pick it up.');
+        }else if(this.collectPart(p,2)){
+          o.state=0;
+          (p.searchedSeats??=new Set()).add(o.id);
+        }
         break;
       case 'airParachute':
         if(p.parachute){p.wearingChute=true;p.parachute=false;}

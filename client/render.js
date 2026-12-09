@@ -1,4 +1,4 @@
-import {drawAirDecor,drawAirObject,drawAirWings,drawAirCage,drawFlashlight} from './airborne-art.js';
+import {drawAirDecor,drawAirObject,drawAirWings,drawAirCage,drawFlashlight,drawReplicaPart} from './airborne-art.js';
 import {drawMonsterOutfit} from './monster-sprites.js';
 import {airportDecor} from './airport-art.js';
 import {drawPoliceCar} from './police-art.js';
@@ -324,6 +324,15 @@ export class Renderer {
     if(flightDeck){
       for(const p of players.filter(p=>p.lightOn&&p.airStatus==='aboard'))drawFlashlight(ctx,p);
       const flight=snap.obj.airborne;
+      for(const p of players){
+        if(p.airStatus!=='aboard'||(p.s & PF.HIDDEN)||!visible(p.x,p.y))continue;
+        const parts=flight.kits.flatMap(kit=>kit.built?[]:kit.parts.flatMap((id,i)=>id===p.id?[i]:[]));
+        parts.forEach((part,i)=>{
+          const bob=this.settings.reducedMotion?0:Math.sin(now/210)*1.5;
+          const x=p.x*TS+(i-(parts.length-1)/2)*9;
+          ents.push({y:p.y+.4,draw:()=>drawReplicaPart(ctx,part,x,p.y*TS-26+bob)});
+        });
+      }
       const replicas=flight.replicas.filter(p=>p.location===flightDeck);
       if(flightDeck==='cockpit')for(const p of flight.crew.filter(p=>p.decoy)){
         const [x,y]=w.zoo.cockpitSeats[p.seat].map(v=>v+.5);

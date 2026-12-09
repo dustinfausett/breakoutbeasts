@@ -71,6 +71,8 @@ export async function run({mobile=false}={}){
   report.ok('quiet pickpocketing leaves the marshal undercover',!g.alerted&&g.staff.length===0);
   await press('cabin-seat-'+alert.index,()=>g.alerted);
   report.ok('a noticed theft reveals the air marshal',g.staff.length===1);
+  await press('under-seat-0',()=>g.obj('under-seat-0').state===1);
+  report.ok('searching reveals fabric before it enters inventory',g.kits[0].parts[2]===null);
   await press('under-seat-0',()=>g.kits[0].parts[2]===p.id);
   await press('cargo-stairs',()=>p.location==='cargo');
   const disguise=JSON.stringify(p.outfit);

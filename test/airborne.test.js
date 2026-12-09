@@ -89,12 +89,27 @@ test('replica and cage limits match every party size',()=>{
  }
 });
 
+test('searching a seat reveals a shared pickup that requires a separate hold',()=>{
+ const g=crew(3),[p,q]=g.activePlayers(),[kit]=g.kits;
+ const spot=place(g,p,'under-seat-0');
+ g.setInput(p.id,{e:true});ticks(g,60);
+ assert.equal(spot.state,1);
+ assert.equal(kit.parts[2],null);
+ g.setInput(p.id,{});ticks(g,1);
+ place(g,q,spot.id);
+ for(const player of [p,q])g.setInput(player.id,{e:true});
+ ticks(g,35);
+ assert.equal(spot.state,0);
+ assert.equal(kit.parts[2],p.id);
+ assert.equal(kit.replica,null);
+});
+
 test('holding rummage after finding the last part does not assemble the zebra replica',()=>{
  const g=new AirborneGame({players:[{id:'z',animal:'zebra'}],seed:55}),[p]=g.activePlayers();
  const [kit]=g.kits;
  const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
  use(g,p,'cabin-seat-'+passenger.index);
- use(g,p,'under-seat-0');
+ use(g,p,'under-seat-0');use(g,p,'under-seat-0');
 
  assert.deepEqual(kit.parts,[p.id,null,p.id]);
  place(g,p,'luggage-1');
@@ -113,7 +128,7 @@ test('solo finds three separate components, crafts anywhere, and bites the repli
  const g=crew(1),[p]=g.activePlayers();
  const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
  use(g,p,'cabin-seat-'+passenger.index);
- use(g,p,'luggage-0');use(g,p,'under-seat-0');
+ use(g,p,'luggage-0');use(g,p,'under-seat-0');use(g,p,'under-seat-0');
  const [kit]=g.kits;
  assert.deepEqual(kit.parts,[p.id,p.id,p.id]);
  g._place(p,'upper',[6,15]);

@@ -63,7 +63,8 @@ export function drawAirObject(ctx,o,state,x,y){
       box(0,-9,16,25,colors.metal);box(2,-7,12,21,colors.ink);box(4,10,8,3,colors.amber);
       return true;
     case 'airUnderSeat':
-      box(5,7,6,4,'#30465e');box(6,7,4,1,colors.amber);
+      if(state)drawReplicaPart(ctx,2,x+8,y+8,1.5);
+      else {box(5,7,6,4,'#30465e');box(6,7,4,1,colors.amber);}
       return true;
     case 'airExit':
       if(state){box(0,-7,17,25,colors.metal);box(2,-4,13,20,'#112941');box(4,10,9,3,colors.amber);return true;}
@@ -123,4 +124,21 @@ export function drawFlashlight(ctx,p){
   ctx.fillStyle='rgba(255,242,175,.19)';ctx.beginPath();
   ctx.moveTo(5,0);ctx.lineTo(57,-15);ctx.lineTo(64,-7);ctx.lineTo(64,7);ctx.lineTo(57,15);
   ctx.closePath();ctx.fill();ctx.restore();
+}
+
+
+export function drawReplicaPart(ctx,part,x,y,scale=1){
+  ctx.save();
+  ctx.translate(Math.round(x),Math.round(y));
+  ctx.scale(scale,scale);
+  const box=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  box(-4,-3,8,6,colors.ink);
+  if(part===0){
+    box(-3,-2,6,2,colors.amber);box(-1,0,2,2,colors.amber);
+  }else if(part===1){
+    box(-3,-1,6,3,'#fff2da');box(-2,-2,4,1,'#fff2da');
+  }else{
+    box(-3,-2,6,4,'#ff997d');box(-2,-1,4,1,'#ffe5b7');
+  }
+  ctx.restore();
 }

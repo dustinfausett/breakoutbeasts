@@ -17,3 +17,10 @@
   in the README.
 - Tests: `npm test` (Node) and `npm run test:e2e` (Playwright and Chromium, which start their
   own server).
+
+
+- When adding or changing a mission objective, update its Guide actions in
+  `shared/guide.js` or `shared/enclosure-guide.js`. Include the action, a reachable
+  place to do it, and the game state that advances it. Add a regression in
+  `test/guide.test.js` that covers the transition, including alternate completion
+  or resets where applicable. Railway and standalone builds run `npm run test:guide`.

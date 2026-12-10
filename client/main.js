@@ -1,4 +1,4 @@
-import {guideFor} from './guide.js';
+import {guideFor} from './shared/guide.js';
 import {mountArcadeUI,updateArcadeUI} from './arcade-ui.js';
 import {showEventCaption} from './event-captions.js';
 import {mountPrisonUI,updatePrisonUI} from './prison-ui.js';

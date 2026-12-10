@@ -10,6 +10,8 @@
     "dev": "node --watch server/index.js",
     "test": "node --test test/*.test.js",
     "test:e2e": "node e2e/run-all.mjs",
+    "test:guide": "node --test test/guide.test.js",
+    "prebuild:single": "npm run test:guide",
     "build:single": "node tools/build-single.mjs"
   },
   "dependencies": {

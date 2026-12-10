@@ -1,4 +1,4 @@
-import {drawAirDecor,drawAirObject,drawAirWings,drawAirCage,drawFlashlight,drawReplicaPart} from './airborne-art.js';
+import {drawAirDecor,drawAirObject,drawAirWings,drawAirCockpit,drawAirCage,drawFlashlight,drawReplicaPart} from './airborne-art.js';
 import {drawMonsterOutfit} from './monster-sprites.js';
 import {airportDecor} from './airport-art.js';
 import {drawPoliceCar} from './police-art.js';
@@ -207,10 +207,14 @@ export class Renderer {
 
     // camera
     const me = players.find((p) => p.id === w.myId) || players[0] || { x: 40, y: 28 };
+    const flightDeck=w.zoo.id==='airborne'?w.me()?.location:null;
     if(me.plane)S=1;
+    if(flightDeck==='cockpit')S=Math.min(S,Math.max(1,Math.floor(Math.min(W/306,H/218))));
     const viewW = W / S, viewH = H / S;
     let cx = me.x * TS - viewW / 2, cy = me.y * TS - viewH / 2;
-    const bounds=this.mapBounds,left=bounds.x*TS,top=bounds.y*TS,width=bounds.w*TS,height=bounds.h*TS;
+    const bounds=this.mapBounds,cockpit=flightDeck==='cockpit';
+    const left=bounds.x*TS-(cockpit?17:0),top=bounds.y*TS-(cockpit?48:0);
+    const width=bounds.w*TS+(cockpit?34:0),height=bounds.h*TS+(cockpit?58:0);
     cx=Math.max(left,Math.min(left+width-viewW,cx));cy=Math.max(top,Math.min(top+height-viewH,cy));
     if(viewW>width)cx=left+(width-viewW)/2;if(viewH>height)cy=top+(height-viewH)/2;
     cx = Math.round(cx); cy = Math.round(cy);
@@ -239,9 +243,10 @@ export class Renderer {
     const visible=(x,y,margin=3)=>x*TS>=cx-margin*TS&&x*TS<=cx+viewW+margin*TS&&y*TS>=cy-margin*TS&&y*TS<=cy+viewH+margin*TS;
     if(this.settings.hard)staff=staff.filter(s=>animalCanSeeGuard(visionWorld,observer,s.x,s.y));
     ctx.imageSmoothingEnabled = false;
-    const flightDeck=w.zoo.id==='airborne'?w.me()?.location:null;
     if(flightDeck==='upper')drawAirWings(ctx);
+    if(cockpit)drawAirCockpit(ctx,true);
     ctx.drawImage(this.map,this.mapBounds.x*TS,this.mapBounds.y*TS,this.mapBounds.w*TS,this.mapBounds.h*TS);
+    if(cockpit)drawAirCockpit(ctx);
 
     const x0 = Math.max(0, Math.floor(cx / TS) - 1), y0 = Math.max(0, Math.floor(cy / TS) - 1);
     const x1 = Math.min(w.w - 1, Math.ceil((cx + viewW) / TS) + 1), y1 = Math.min(w.h - 1, Math.ceil((cy + viewH) / TS) + 1);

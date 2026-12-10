@@ -89,9 +89,25 @@ test('replica and cage limits match every party size',()=>{
  }
 });
 
+test('only randomized passengers, bags and seats contain parts',()=>{
+ const g=crew(1),[p]=g.activePlayers(),[kit]=g.kits;
+ const [pockets,bags,seats]=g.replicaSources;
+ const empty=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat&&!pockets.has(n.id));
+ use(g,p,'cabin-seat-'+empty.index);
+ assert.equal(g.pockets,1);
+ const emptyBag=g.objects.find(o=>o.kind==='airLuggage'&&!bags.has(o.id));
+ use(g,p,emptyBag.id);
+ const emptySeat=g.objects.find(o=>o.kind==='airUnderSeat'&&!seats.has(o.id));
+ use(g,p,emptySeat.id);
+ assert.equal(emptySeat.state,0);
+ assert.deepEqual(kit.parts,[null,null,null]);
+ const another=new AirborneGame({players:[{id:'p0',animal:p.animal}],seed:56});
+ for(let i=0;i<3;i++)assert.notDeepEqual(g.replicaSources[i],another.replicaSources[i]);
+});
+
 test('searching a seat reveals a shared pickup that requires a separate hold',()=>{
  const g=crew(3),[p,q]=g.activePlayers(),[kit]=g.kits;
- const spot=place(g,p,'under-seat-0');
+ const spot=place(g,p,[...g.replicaSources[2]][0]);
  g.setInput(p.id,{e:true});ticks(g,60);
  assert.equal(spot.state,1);
  assert.equal(kit.parts[2],null);
@@ -107,12 +123,12 @@ test('searching a seat reveals a shared pickup that requires a separate hold',()
 test('holding rummage after finding the last part does not assemble the zebra replica',()=>{
  const g=new AirborneGame({players:[{id:'z',animal:'zebra'}],seed:55}),[p]=g.activePlayers();
  const [kit]=g.kits;
- const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
+ const passenger=g.passengers.find(n=>g.replicaSources[0].has(n.id)&&!n.alert);
  use(g,p,'cabin-seat-'+passenger.index);
- use(g,p,'under-seat-0');use(g,p,'under-seat-0');
+ use(g,p,[...g.replicaSources[2]][0]);use(g,p,[...g.replicaSources[2]][0]);
 
  assert.deepEqual(kit.parts,[p.id,null,p.id]);
- place(g,p,'luggage-1');
+ place(g,p,[...g.replicaSources[1]][0]);
  g.setInput(p.id,{e:true});ticks(g,120);
  assert.deepEqual(kit.parts,[p.id,p.id,p.id]);
  assert.equal(kit.replica,null);
@@ -126,9 +142,9 @@ test('holding rummage after finding the last part does not assemble the zebra re
 
 test('solo finds three separate components, crafts anywhere, and bites the replica to move it',()=>{
  const g=crew(1),[p]=g.activePlayers();
- const passenger=g.passengers.find(n=>!n.alert&&n.index!==g.marshalSeat);
+ const passenger=g.passengers.find(n=>g.replicaSources[0].has(n.id)&&!n.alert);
  use(g,p,'cabin-seat-'+passenger.index);
- use(g,p,'luggage-0');use(g,p,'under-seat-0');use(g,p,'under-seat-0');
+ use(g,p,[...g.replicaSources[1]][0]);use(g,p,[...g.replicaSources[2]][0]);use(g,p,[...g.replicaSources[2]][0]);
  const [kit]=g.kits;
  assert.deepEqual(kit.parts,[p.id,p.id,p.id]);
  g._place(p,'upper',[6,15]);

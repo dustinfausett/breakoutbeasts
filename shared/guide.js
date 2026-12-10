@@ -1,8 +1,9 @@
-import {bayEnterSteps} from './shared/bays.js';
-import {PF} from './shared/game.js';
-import {canOccupy} from './shared/physics.js';
-import {bfs} from './shared/util.js';
-import {hasStaffKey} from './shared/staff.js';
+import {bayEnterSteps,bayExitSteps} from './bays.js';
+import {PF} from './game.js';
+import {enclosureAction} from './enclosure-guide.js';
+import {canOccupy} from './physics.js';
+import {bfs} from './util.js';
+import {hasStaffKey} from './staff.js';
 
 const point=(x,y)=>({x,y});
 const step=(text,target=null,range=.7,arrival=text)=>({text,target,range,arrival});
@@ -25,11 +26,17 @@ function planeGuide(w, me, find, objects){
   if(mine?.status==='dead')return null;
   const drag=s.me.airDrag;
   const cage=f.cages.find(c=>c.id===drag);
-  if(cage)return to('upper','Drag the cage to the side door',find('side-door'),s.obj.exit.open?'Bring the cage up to the open door':'Hold E to open the side door');
+  if(cage){
+    const door=find('side-door');
+    return go('upper','Drag the cage to the side door',point(door.x+.5,door.y+.5),s.obj.exit.open?1.1:1.45,
+      s.obj.exit.open?'Keep pulling the cage through the door':'Hold E to open the side door');
+  }
   const replica=f.replicas.find(r=>r.id===drag);
   if(replica){
     const seat=f.crew.find(p=>'replica-'+p.id===replica.id)?.seat;
-    return to('cockpit','Drag the replica into its assigned cockpit seat',find('cockpit-seat-'+seat));
+    const chair=find('cockpit-seat-'+seat);
+    return go('cockpit','Drag the replica into its assigned cockpit seat',chair&&point(chair.x+.5,chair.y+.5),.55,
+      'Keep pulling until the replica is in the seat');
   }
   if(f.autopilot<f.autopilotGoal){
     const tasks=['Set the route to San Diego','Set cruise mode','Engage autopilot'];
@@ -75,12 +82,12 @@ function zooGuide(w,me,find,objects){
   const s=w.snap,o=s.obj;
   const enc=w.zoo.enclosures.find(e=>e.animal===me.a);
   const target=(kind)=>nearest(me,objects.filter(x=>x.kind===kind&&!x.state));
-  if(me.s&PF.IN_ENC){
-    const action=s.me.ps?.ok?s.me.ps.t:s.me.pe?.ok&&/lever|switch|tunnel|bridge/i.test(s.me.pe.t)?s.me.pe.t:null;
-    if(action)return step(action);
-    const first=enc?.solution.find(a=>a.go||a.goTo);
-    return step(enc?.hint.split(' Alternative:')[0]||'Use your ability to escape the enclosure',
-      first&&point((first.go||first.goTo)[0]+.5,(first.go||first.goTo)[1]+.5));
+  if((me.s&PF.IN_ENC)&&enc){
+    const tunnel=objects.find(o=>o.enc===enc.index&&o.kind==='escapeDig'&&o.state);
+    if(tunnel)return atObject('Return to your escape tunnel',tunnel,'Press E to travel through the tunnel');
+    const ramp=objects.find(o=>o.enc===enc.index&&o.kind==='escapeBuild'&&o.state);
+    if(ramp)return step('Walk over the completed ramp',point(ramp.x+.5,ramp.y+.5+(enc.front==='up'?-1:1)));
+    return enclosureAction(w,me,enc);
   }
   if(o.exit.open){const [x,y]=w.zoo.exitZone;return step('Meet your crew at the Moonleaf Gate',point(x+1.5,y+2.5));}
   if(o.keys.active){
@@ -90,6 +97,16 @@ function zooGuide(w,me,find,objects){
   }
   const part=o.power.parts.find(p=>p.pid===me.id&&!p.done)||o.power.parts.find(p=>!p.pid&&!p.done);
   if(me.c?.startsWith('fuse:')){
+    const bay=w.zoo.bays[Number(me.c.split(':')[1])];
+    if(bay&&me.x>=bay.room[0]&&me.x<bay.room[2]+1&&me.y>=bay.room[1]&&me.y<bay.room[3]+1){
+      const template=o.power.parts.find(part=>part.bay===bay.index+1)?.template;
+      const actions=bayExitSteps(bay,template);
+      const first=actions[0]?.go;
+      if(first&&actions.some(a=>a.space||a.holdSpace||a.holdE||a.e)){
+        return step('Leave the fuse bay with the fuse',point(first[0]+.5,first[1]+.5),.65,
+          actions.some(a=>a.holdE)?'Hold E to open the way out':actions.some(a=>a.e)?'Press E to open the way out':'Use Space to get past the bay door');
+      }
+    }
     if(me.y>50)return atObject('Return to the main yard with the fuse',objects.find(o=>o.kind==='fusePassage'&&o.y>50));
     return atObject('Bring the fuse to the generator',target('socket'),'Press E to insert the fuse');
   }
@@ -125,8 +142,10 @@ function cityGuide(w,me,find){
     return atObject(text,find(door),find(door)?.label||text);
   };
   if(p.flight){
-    return step(p.flight.phase==='crashed'?'Choose Retry to attempt takeoff again':
-      p.flight.instructions?.[p.flight.instruction]||'Follow your assigned cockpit controls for takeoff');
+    if(p.flight.phase==='boarding')return step('Wait for the rest of the crew to board');
+    if(p.flight.phase==='crashed')return step('Choose Retry to attempt takeoff again');
+    return step(p.flight.instructions?.[p.flight.instruction]||
+      (p.flight.controls?.length?'Follow the caller and operate '+p.flight.controls.map(c=>c.label).join(', '):'Watch your instruments and report changes to the caller'));
   }
   if(p.control)return step('Complete your assigned signal-house tasks');
   if(p.prison?.game)return step('Finish the prison lock puzzle');
@@ -136,11 +155,11 @@ function cityGuide(w,me,find){
   }
   if(p.vehicle)return vehicleGuide(w,me);
   if(!r)return step('Choose your next destination');
-  const c=p.city,tool=!c.tools?.length,food=r.animals.some(a=>a.species==='lion'&&a.state==='caged')&&!Object.values(c.food||{}).some(n=>n>0);
+  const c=p.city,tool=r.freed<r.total&&!c.tools?.length,food=r.animals.some(a=>a.species==='lion'&&a.state==='caged')&&!Object.values(c.food||{}).some(n=>n>0);
   if(r.holding.captured)return go('zoo','rescue-cage-latch','Free the captured crew');
   const disguise=r.freed===r.total&&!['hat','shirt','pants'].every(slot=>c.outfit?.[slot]);
   const store=tool?'hardware':food?'grocery':'thrift';
-  if(c.cart?.length)return c.shopping?step('Close the shop display and go to the checkout'):go(store,store+'-counter','Pay for your items');
+  if(c.cart?.length)return c.shopping?step('Close the shop display and go to the checkout'):go(here,here+'-counter','Pay for your items');
   if(tool||food||disguise){
     if(c.shopping)return step(tool?'Select a wrench':food?'Select meat for the lion':'Choose clothing for your animal');
     if(c.money<(tool?50:food?20:100))return go('bank',s.obj.parking.city.vaultOpen?'vault-cash':'vault-wheel','Get cash from Cedar Bank');
@@ -194,23 +213,52 @@ function parkingGuide(w,me,find){
   return guardGuide(w,me);
 }
 
+export const GUIDE_CHAPTERS=Object.freeze({
+  moonleaf:zooGuide, parking:parkingGuide, city:cityGuide, takeoff:cityGuide, airborne:planeGuide,
+});
+
+const routes=new WeakMap();
+
+function nextWaypoint(w,me,target,range){
+  const s=w.snap,x=Math.floor(me.x),y=Math.floor(me.y);
+  const key=[me.a,me.location,Math.floor(target.x*2),Math.floor(target.y*2),range,s.g,s.cr.join(';')].join('|');
+  let route=routes.get(w);
+  const pass=(x,y)=>canOccupy(w,me.a,x+.5,y+.5,null);
+  let index=-1;
+  if(route?.key===key&&route.tiles===w.tiles&&route.defs===w.defs){
+    index=route.path.findIndex(([px,py],i)=>i>=route.cursor-1&&px===x&&py===y);
+  }
+  const stale=index>=0&&((!route.path[index+1]&&s.time-route.time>=1)||
+    (route.path[index+1]&&!pass(...route.path[index+1])));
+  if(index===-1||stale){
+    // A moving target or a player cutting a corner can invalidate the path.
+    // Budget searches so fast snapshots cannot trigger a pathfinding burst.
+    const now=s.time??0;
+    if(route&&now>=route.time&&now-route.time<.25)return null;
+    const path=bfs(w.w,w.h,x,y,(gx,gy)=>distance(point(gx+.5,gy+.5),target)<=range&&pass(gx,gy),pass,32000);
+    route={key,tiles:w.tiles,defs:w.defs,path:[[x,y],...(path||[])],cursor:0,time:now};
+    routes.set(w,route);
+    index=0;
+  }
+  route.cursor=Math.max(route.cursor,index);
+  const first=route.path[index+1];
+  if(!first||!pass(...first))return null;
+  const center=point(x+.5,y+.5);
+  if(index>0&&distance(me,center)>.29)return center;
+  return point(first[0]+.5,first[1]+.5);
+}
+
 export function guideFor(w){
   const me=w.me(),s=w.snap;
   if(!me?.act||!s.me||!w.defs||s.phase!=='play')return null;
   const objects=w.defs.objects.map((o,i)=>({...o,state:s.os[i]}));
   const find=id=>objects.find(o=>o.id===id);
-  const stage=s.obj.stage;
-  const next=stage==='airborne'?planeGuide(w,me,find,objects)
-    :stage==='city'||stage==='takeoff'?cityGuide(w,me,find)
-    :stage==='parking'?parkingGuide(w,me,find):zooGuide(w,me,find,objects);
+  const chapter=GUIDE_CHAPTERS[s.obj.stage||w.zoo.id];
+  const next=chapter?.(w,me,find,objects);
   if(!next?.target)return next;
   const origin=s.me.vehicle?(s.cars?.find(c=>c.id===me.carId)||s.obj.parking.car):me;
   if(distance(origin,next.target)<=next.range)return step(next.arrival);
   if(s.me.vehicle)return {...next,origin};
-  const pass=(x,y)=>canOccupy(w,me.a,x+.5,y+.5,null);
-  const path=bfs(w.w,w.h,Math.floor(me.x),Math.floor(me.y),
-    (x,y)=>distance(point(x+.5,y+.5),next.target)<=next.range&&pass(x,y),pass,32000);
-  if(!path)return step(next.text);
-  const first=path[0];
-  return first?{...next,target:point(first[0]+.5,first[1]+.5),origin:me}:next;
+  const waypoint=nextWaypoint(w,me,next.target,next.range);
+  return waypoint?{...next,target:waypoint,origin:me}:step(next.text);
 }

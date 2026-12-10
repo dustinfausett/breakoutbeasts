@@ -47,7 +47,7 @@ test('all enclosure solutions have reachable Guide steps and progress through re
     const game=make(animal),[p]=game.activePlayers();
     const bot=new Autopilot(p.id),enc=game.zoo.enclosures[p.enc];
     const first=guideFor(view(game,p));
-    assert.ok(first?.target||first?.text===ENCLOSURE_GUIDE[animal][0].use,animal+' has a start direction or action');
+    assert.ok(first?.text,animal+' has a starting instruction');
     const seen=new Set();
     for(let i=0;i<650&&!p.escaped;i++){
       const w=view(game,p);
@@ -111,22 +111,53 @@ test('every selectable mission start resolves to a covered chapter and produces 
   }
 });
 
-test('Guide reuses a walking route between snapshots until an objective changes',()=>{
-  const game=make('monkey'),w=view(game);
-  const first=guideFor(w);
-  assert.ok(first.target);
-  let reads=0;
-  const tiles=w.tiles;
-  w.tiles=new Proxy(tiles,{get(t,k){reads++;return Reflect.get(t,k,t);}});
-  guideFor(w); // A changed tile array invalidates the route once.
-  w.snap.time+=.3;
-  guideFor(w);
-  reads=0;
-  for(let i=0;i<30;i++){
-    w.snap.time+=.1;
-    assert.deepEqual(guideFor(w).target,first.target);
-  }
-  assert.ok(reads<200,'cached arrow only checks its immediate waypoint');
+test('the Guide points directly through walls and hides at three tiles',()=>{
+  const game=make('meerkat'),w=view(game);
+  const player=w.me();
+  const target=enclosureAction(w,player,game.zoo.enclosures.find(e=>e.animal==='meerkat')).target;
+  w.entSolid.fill(1);
+  assert.deepEqual(guideFor(w).target,target);
+  player.x=target.x+3;
+  player.y=target.y;
+  assert.equal(guideFor(w).target,null);
+  assert.match(guideFor(w).text,/Go to.*soil/);
+  player.x=target.x+.5;
+  assert.match(guideFor(w).text,/Hold Space/);
+  player.x=target.x+3.01;
+  assert.deepEqual(guideFor(w).target,target);
+});
+
+test('the Guide switches from stairs to the nearest luggage and hides around every eligible bag',()=>{
+  const game=mission('airborne'),[p]=game.activePlayers(),[kit]=game.kits;
+  game.autopilot=3;
+  game.pockets=game.pocketGoal;
+  kit.parts[0]=p.id;kit.parts[2]=p.id;
+  game._place(p,'upper',[9,16]);
+  const stairs=game.obj('cargo-stairs');
+  assert.deepEqual(guideFor(view(game)).target,{x:stairs.x+.5,y:stairs.y+.5});
+  game._place(p,'cargo',[3,45]);
+  const one=game.obj('luggage-0'),two=game.obj('luggage-1');
+  assert.deepEqual(guideFor(view(game)).target,{x:one.x+.5,y:one.y+.5});
+  game._place(p,'cargo',[5,49]);
+  assert.equal(guideFor(view(game)).target,null,'overlapping radii hide the arrow');
+  game._place(p,'cargo',[8,49]);
+  assert.equal(guideFor(view(game)).target,null,'near the second bag the arrow stays hidden');
+  game._place(p,'cargo',[7,45]);
+  assert.deepEqual(guideFor(view(game)).target,{x:two.x+.5,y:two.y+.5});
+});
+
+test('the zoo Guide switches from a nearby supply chest to a ramp on the same map',()=>{
+  const game=make('meerkat'),[p]=game.activePlayers();
+  p.escaped=true;
+  game.parts.forEach(part=>{part.inserted=true;});
+  const w=view(game,p),player=w.me();
+  player.s=0;player.x=39.5;player.y=26.5;
+  const rank=objects=>objects.sort((a,b)=>Math.hypot(player.x-a.x-.5,player.y-a.y-.5)-Math.hypot(player.x-b.x-.5,player.y-b.y-.5))[0];
+  const chest=rank(w.defs.objects.filter(o=>o.kind==='supplies'&&o.public));
+  assert.deepEqual(guideFor(w).target,{x:chest.x+.5,y:chest.y+.5});
+  player.supplies=2;
+  const ramp=rank(w.defs.objects.filter(o=>o.kind==='escapeBuild'&&o.enc!==p.enc));
+  assert.deepEqual(guideFor(w).target,{x:ramp.x+.5,y:ramp.y+.5});
 });
 
 test('walking into the next tile keeps the meerkat arrow pointing forward',()=>{

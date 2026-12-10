@@ -1,3 +1,4 @@
+import {signInReach,readSign} from './signs.js';
 import {guideFor} from './shared/guide.js';
 import {mountArcadeUI,updateArcadeUI} from './arcade-ui.js';
 import {showEventCaption} from './event-captions.js';
@@ -31,7 +32,7 @@ const params = new URLSearchParams(location.search);
 const AUTOPILOT = params.get('autopilot') === '1';
 
 // ---------------- settings ----------------
-const DEFAULTS = { guide: false, music: 40, sfx: 70, mute: false, motion: false, captions: true, bigtext: false, hard: false, touch: 'auto', touchSide:'left' };
+const DEFAULTS = { guide: false, labels: false, music: 40, sfx: 70, mute: false, motion: false, captions: true, bigtext: false, hard: false, touch: 'auto', touchSide:'left' };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('bb-settings') || '{}') }; } catch { return { ...DEFAULTS }; } }
 function saveSettings() { try { localStorage.setItem('bb-settings', JSON.stringify(settings)); } catch { /* storage unavailable */ } }
 const settings = loadSettings();
@@ -101,7 +102,10 @@ function applySettings() {
   document.body.classList.toggle('bigtext', settings.bigtext);
   const touchOn = settings.touch === 'on' || (settings.touch === 'auto' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window));
   document.body.classList.toggle('touch-on', touchOn);document.body.classList.toggle('touch-swapped',settings.touchSide==='right');
-  if (app.renderer) {app.renderer.settings.reducedMotion = settings.motion;app.renderer.settings.hard=settings.hard;app.renderer.settings.compactHUD=touchOn;app.renderer.resize();}
+  if (app.renderer) {app.renderer.settings.reducedMotion = settings.motion;app.renderer.settings.hard=settings.hard;if(app.renderer.settings.labels!==settings.labels){
+    app.renderer.settings.labels=settings.labels;
+    if(app.renderer.world)app.renderer.world.dirtyDecor=true;
+  }app.renderer.settings.compactHUD=touchOn;app.renderer.resize();}
   $('#title-hard').checked=settings.hard;$('#join-hard').checked=settings.hard;
 }
 
@@ -288,6 +292,8 @@ function connStatus(state, info) {
 // ---------------- game ----------------
 function enterGame(msg) {
   app.guide=null;
+  app.readingSign=null;app.signPress=false;app.signConsumes=false;
+  $('#sign-notice').hidden=true;
   app.airRejoin=null;
   updateArcadeUI(null);updatePrisonUI(null,0);updateDigPicker(null,null);updateLiveMap(null);updateRescueUI(null,null);updateCityUI(null,null,null);
   setObjectivesOpen(false);
@@ -577,10 +583,12 @@ function updateHUD() {
   updateVehiclePanel(inCar?pm.vehicle:null);
   updateKeyFob(['parking','city'].includes(o.stage)&&!!pm?.fob&&s.phase==='play');
   document.body.classList.toggle('pushing-car',s.phase==='play'&&!!pm?.carPush);
+  const signPrompt=pm&&!pm.pe?.ok&&!pm.hold&&!pm.carPush&&signInReach(w);
   let ph = '';
   if (pm) {
     if(pm.carPush){const h=pm.carPush;ph+=`<div class="prompt action car-push-prompt">${h.blocked?'Car blocked — push from another side':h.ready?'Keep walking to shove the car':'Keep walking against the car to push it'}<progress aria-label="Car push effort" max="${h.need}" value="${h.elapsed}"></progress><span>${h.elapsed.toFixed(1)} / ${h.need}s</span></div>`;}
-    if (pm.pe&&!pm.carPush) ph += `<div class="prompt ${pm.pe.ok ? 'action' : 'no'}"><kbd>E</kbd> ${esc(pm.pe.t)}</div>`;
+    if(signPrompt)ph+='<div class="prompt action"><kbd>E</kbd> Read sign</div>';
+    else if (pm.pe&&!pm.carPush) ph += `<div class="prompt ${pm.pe.ok ? 'action' : 'no'}"><kbd>E</kbd> ${esc(pm.pe.t)}</div>`;
     if (pm.ps && (pm.ps.ok || !pm.pe)) ph += `<div class="prompt ${pm.ps.ok ? 'action' : 'no'}"><kbd>Space</kbd> ${esc(pm.ps.t)}</div>`;
     if(!pm.carPush){if(me?.mu)ph+='<div class="prompt no">Muzzled: hold B with a teammate to remove it, or rattle a garbage can three times.</div>';
     else if(o.stage==='airborne')ph+=pm.airDrag?'<div class="prompt"><kbd>B</kbd> Keep holding and move to drag · release to let go</div>':'<div class="prompt"><kbd>B</kbd> Hold to drag a replica or cage</div>';
@@ -636,6 +644,21 @@ function updateGuide(){
   $('#hud').classList.toggle('guide-visible',!!text);
 }
 
+function updateSign(w,inp){
+  if(app.readingSign&&!signInReach(w,app.readingSign))app.readingSign=null;
+  if(inp.e&&!app.signPress&&!app.overlay&&!w.snap.me?.pe?.ok&&!w.snap.me?.hold&&!w.snap.me?.carPush){
+    const sign=signInReach(w);
+    if(sign){app.readingSign=sign;app.signConsumes=true;}
+  }
+  app.signPress=!!inp.e;
+  if(!inp.e)app.signConsumes=false;
+  if(app.signConsumes)inp.e=false;
+  const notice=$('#sign-notice');
+  const text=app.readingSign?readSign(app.readingSign):'';
+  if(notice.textContent!==text)notice.textContent=text;
+  notice.hidden=!text||!!app.overlay;
+}
+
 function gameTick() {
   const w = app.world;
   if (!w.snap || app.paused) return;
@@ -643,6 +666,7 @@ function gameTick() {
   if (app.bot && w.snap.me && w.zoo.id!=='airborne') inp = app.bot.update(clientView(), TICK);
   else inp = (app.overlay && app.overlay !== 'complete') ? { mx: 0, my: 0, sp: false, e: false } : input.state();
   if (app.overlay === 'complete') inp = { mx: 0, my: 0, sp: false, e: false };
+  if(!app.bot)updateSign(w,inp);
   if(inp.city)app.link?.send({t:'city',...inp.city});
   if(inp.prison)app.link?.send({t:'prison',...inp.prison});
   if(inp.rescue)app.link?.send({t:'rescue',...inp.rescue});
@@ -836,10 +860,11 @@ input.onKey = (code, e) => {
 for(const id of ['#title-hard','#join-hard'])$(id).addEventListener('input',e=>{settings.hard=e.target.checked;applySettings();saveSettings();});
 function syncSettingsUI() {
   $('#set-hard').checked=settings.hard;
+  $('#set-labels').checked=settings.labels;
   $('#set-music').value = settings.music; $('#set-sfx').value = settings.sfx; $('#set-mute').checked = settings.mute;
   $('#set-motion').checked = settings.motion; $('#set-captions').checked = settings.captions; $('#set-bigtext').checked = settings.bigtext; $('#set-touch').value = settings.touch;$('#set-touch-side').value=settings.touchSide;
 }
-for (const [id, key, type] of [['#set-hard','hard','b'], ['#set-music', 'music', 'n'], ['#set-sfx', 'sfx', 'n'], ['#set-mute', 'mute', 'b'], ['#set-motion', 'motion', 'b'], ['#set-captions', 'captions', 'b'], ['#set-bigtext', 'bigtext', 'b'], ['#set-touch', 'touch', 's'],['#set-touch-side','touchSide','s']]) {
+for (const [id, key, type] of [['#set-hard','hard','b'], ['#set-music', 'music', 'n'], ['#set-sfx', 'sfx', 'n'], ['#set-mute', 'mute', 'b'], ['#set-motion', 'motion', 'b'], ['#set-captions', 'captions', 'b'], ['#set-bigtext', 'bigtext', 'b'], ['#set-labels','labels','b'], ['#set-touch', 'touch', 's'],['#set-touch-side','touchSide','s']]) {
   $(id).addEventListener('input', (e) => { if(key==='touchSide')input.releaseAll();settings[key] = type === 'n' ? Number(e.target.value) : type === 'b' ? e.target.checked : e.target.value; applySettings(); saveSettings(); if (key === 'sfx') audio.play('click'); });
 }
 

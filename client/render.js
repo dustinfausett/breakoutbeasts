@@ -460,11 +460,7 @@ export class Renderer {
       const guide=view.guide;
       const origin=players.find(p=>p.id===w.myId&&!p.car)||guide.origin;
       const [ax,ay]=toS(origin.x,origin.y),[tx,ty]=toS(guide.target.x,guide.target.y);
-      let dx=tx-ax,dy=ty-ay;
-      const [gx,gy]=toS(guide.origin.x,guide.origin.y);
-      const forwardX=tx-gx,forwardY=ty-gy;
-      // Client prediction can run past a waypoint before the next Guide update.
-      if(dx*forwardX+dy*forwardY<=0){dx=forwardX;dy=forwardY;}
+      const dx=tx-ax,dy=ty-ay;
       const d=Math.hypot(dx,dy),unit=this.dpr||1;
       if(d>2){
         const desired=Math.atan2(dy,dx);

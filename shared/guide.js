@@ -1,17 +1,25 @@
 import {bayEnterSteps,bayExitSteps} from './bays.js';
 import {PF} from './game.js';
 import {enclosureAction} from './enclosure-guide.js';
-import {canOccupy} from './physics.js';
-import {bfs} from './util.js';
 import {hasStaffKey} from './staff.js';
 
+const ARROW_RADIUS=3;
 const point=(x,y)=>({x,y});
+const objectPoint=o=>point(o.x+.5,o.y+.5);
 const step=(text,target=null,range=.7,arrival=text)=>({text,target,range,arrival});
 const atObject=(text,o,arrival=text)=>o?.stand
-  ?step(text,point(o.stand[0]+.5,o.stand[1]+.5),.65,arrival)
-  :step(text,o&&point(o.x+.5,o.y+.5),1.45,arrival);
+  ?{...step(text,objectPoint(o),.65,arrival),interaction:point(o.stand[0]+.5,o.stand[1]+.5)}
+  :step(text,o&&objectPoint(o),1.45,arrival);
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
-const nearest=(p,list)=>[...list].sort((a,b)=>distance(p,a)-distance(p,b))[0];
+function nearest(p,list,position=item=>item){
+  let best,bestDistance=Infinity;
+  for(const item of list){
+    const d=distance(p,position(item));
+    if(d<bestDistance){best=item;bestDistance=d;}
+  }
+  return best;
+}
+const nearestObject=(p,list)=>nearest(p,list,objectPoint);
 
 function planeGuide(w, me, find, objects){
   const s=w.snap,f=s.obj.airborne,here=me.location;
@@ -42,13 +50,13 @@ function planeGuide(w, me, find, objects){
     const tasks=['Set the route to San Diego','Set cruise mode','Engage autopilot'];
     return to('cockpit',tasks[f.autopilot],find('autopilot-'+f.autopilot),'Hold E to '+tasks[f.autopilot].toLowerCase());
   }
-  const visibleFabric=nearest(me,objects.filter(o=>o.kind==='airUnderSeat'&&o.state));
+  const visibleFabric=nearestObject(me,objects.filter(o=>o.kind==='airUnderSeat'&&o.state));
   const searched=new Set(s.me.guideSearched||[]);
-  const search=(deck,kind,text,arrival)=>to(deck,text,nearest(me,objects.filter(o=>o.kind===kind&&!searched.has(o.id))),arrival);
+  const search=(deck,kind,text,arrival)=>to(deck,text,nearestObject(me,objects.filter(o=>o.kind===kind&&!searched.has(o.id))),arrival);
   const pockets=()=>{
     const humans=s.humans||[];
     const seated=(humans.some(n=>!n.empty)?humans.filter(n=>!n.empty):humans).map(n=>find(n.id.replace('passenger-','cabin-seat-'))).filter(Boolean);
-    return to('upper','Pickpocket passengers in the cabin',nearest(me,seated),'Hold E to pickpocket a seated passenger');
+    return to('upper','Pickpocket passengers in the cabin',nearestObject(me,seated),'Hold E to pickpocket a seated passenger');
   };
   const kits=f.kits.filter(k=>!k.built);
   const ready=kits.find(k=>k.parts.every(Boolean)&&k.parts.includes(me.id));
@@ -81,7 +89,7 @@ function planeGuide(w, me, find, objects){
 function zooGuide(w,me,find,objects){
   const s=w.snap,o=s.obj;
   const enc=w.zoo.enclosures.find(e=>e.animal===me.a);
-  const target=(kind)=>nearest(me,objects.filter(x=>x.kind===kind&&!x.state));
+  const target=(kind)=>nearestObject(me,objects.filter(x=>x.kind===kind&&!x.state));
   if((me.s&PF.IN_ENC)&&enc){
     const tunnel=objects.find(o=>o.enc===enc.index&&o.kind==='escapeDig'&&o.state);
     if(tunnel)return atObject('Return to your escape tunnel',tunnel,'Press E to travel through the tunnel');
@@ -121,9 +129,11 @@ function zooGuide(w,me,find,objects){
     return atObject(label||'Restore power in your assigned bay',find(label?.startsWith('Flip')?bay?.breaker:bay?.cage));
   }
   if(!o.rescue.done){
-    if(!me.ck&&me.supplies<2)return atObject('Collect supplies to build an escape ramp',nearest(me,objects.filter(o=>o.kind==='supplies'&&o.public&&!o.state)),'Hold E to collect supplies');
+    if(!me.ck&&me.supplies<2)return atObject('Collect supplies to build an escape ramp',nearestObject(me,objects.filter(o=>o.kind==='supplies'&&o.public&&!o.state)),'Hold E to collect supplies');
     const caged=new Set(s.np.filter(n=>n.s==='caged').map(n=>w.zoo.enclosures.find(e=>e.animal===n.a)?.index));
-    return atObject(me.ck?'Unlock an animal cage':'Build an escape ramp',nearest(me,objects.filter(o=>caged.has(o.enc)&&o.kind===(me.ck?'lever':'escapeBuild'))));
+    return atObject(me.ck?'Unlock an animal cage':'Build an escape ramp',
+      nearestObject(me,objects.filter(o=>caged.has(o.enc)&&(me.ck?o.kind==='lever'&&o.keeper:o.kind==='escapeBuild'&&!o.state))),
+      me.ck?'Hold E to unlock the cage':'Hold E to build the ramp');
   }
   return step('Help teammates restore power');
 }
@@ -193,13 +203,10 @@ function vehicleGuide(w,me){
   if(role&&!s.me.gps)return step('Set your '+role.label+' control');
   if(v.inCar<v.need&&s.obj.stage==='parking')return step('Wait for the rest of the crew to get in');
   const city=s.obj.stage==='city',gps=s.me.gps;
-  if(city){
-    const turn=gps?.route?.find(([x,y])=>distance(gps.car,point(x,y))>2);
-    return step(gps?.instruction?`${gps.destination} · ${gps.instruction}`:'Follow the navigator to the selected destination',turn&&point(...turn),1.1);
-  }
-  const route=gps?.route?.slice(1)||v.route;
-  const next=route?.find(([x,y])=>y>=me.y-1&&distance(me,point(x,y))>2);
-  return step('Drive the getaway car through the parking exit',next&&point(...next),1);
+  if(city)return step(gps?.destination?'Drive to '+gps.destination:'Follow the navigator to the selected destination',
+    gps?.target,1.1,gps?.instruction);
+  const exit=v.route?.at(-1);
+  return step('Drive the getaway car through the parking exit',exit&&point(...exit),1);
 }
 
 function parkingGuide(w,me,find){
@@ -217,52 +224,6 @@ export const GUIDE_CHAPTERS=Object.freeze({
   moonleaf:zooGuide, parking:parkingGuide, city:cityGuide, takeoff:cityGuide, airborne:planeGuide,
 });
 
-const routes=new WeakMap();
-
-function nextWaypoint(w,me,target,range){
-  const s=w.snap,x=Math.floor(me.x),y=Math.floor(me.y);
-  const key=[me.a,me.location,Math.floor(target.x*2),Math.floor(target.y*2),range,s.g,s.cr.join(';')].join('|');
-  let route=routes.get(w);
-  const pass=(x,y)=>canOccupy(w,me.a,x+.5,y+.5,null);
-  let index=-1;
-  if(route?.key===key&&route.tiles===w.tiles&&route.defs===w.defs){
-    index=route.path.findIndex(([px,py],i)=>i>=route.cursor-1&&px===x&&py===y);
-  }
-  const stale=index>=0&&((!route.path[index+1]&&s.time-route.time>=1)||
-    (route.path[index+1]&&!pass(...route.path[index+1])));
-  if(index===-1||stale){
-    // A moving target or a player cutting a corner can invalidate the path.
-    // Budget searches so fast snapshots cannot trigger a pathfinding burst.
-    const now=s.time??0;
-    if(route&&now>=route.time&&now-route.time<.25)return null;
-    const path=bfs(w.w,w.h,x,y,(gx,gy)=>distance(point(gx+.5,gy+.5),target)<=range&&pass(gx,gy),pass,32000);
-    route={key,tiles:w.tiles,defs:w.defs,path:[[x,y],...(path||[])],cursor:0,time:now};
-    routes.set(w,route);
-    index=0;
-  }
-  route.cursor=Math.max(route.cursor,index);
-  const first=route.path[index+1];
-  if(!first||!pass(...first))return null;
-  const [dx,dy]=[first[0]-x,first[1]-y];
-  const center=point(x+.5,y+.5);
-  const sideways=dx?me.y-center.y:me.x-center.x;
-  if(Math.abs(sideways)>.19){
-    const next=point(first[0]+.5,first[1]+.5);
-    // Only recenter when the straight line would clip the inside of a corner.
-    for(let i=1;i<=5;i++){
-      if(!canOccupy(w,me.a,me.x+(next.x-me.x)*i/5,me.y+(next.y-me.y)*i/5,null))return center;
-    }
-  }
-  // Follow the straight section ahead. Tile centers behind the player are not goals.
-  let aim=first;
-  for(let i=2;i<=4;i++){
-    const tile=route.path[index+i];
-    if(!tile||tile[0]!==x+dx*i||tile[1]!==y+dy*i||!pass(...tile))break;
-    aim=tile;
-  }
-  return point(aim[0]+.5,aim[1]+.5);
-}
-
 export function guideFor(w){
   const me=w.me(),s=w.snap;
   if(!me?.act||!s.me||!w.defs||s.phase!=='play')return null;
@@ -272,8 +233,8 @@ export function guideFor(w){
   const next=chapter?.(w,me,find,objects);
   if(!next?.target)return next;
   const origin=s.me.vehicle?(s.cars?.find(c=>c.id===me.carId)||s.obj.parking.car):me;
-  if(distance(origin,next.target)<=next.range)return step(next.arrival);
-  if(s.me.vehicle)return {...next,origin};
-  const waypoint=nextWaypoint(w,me,next.target,next.range);
-  return waypoint?{...next,target:waypoint,origin:me}:step(next.text);
+  const closeEnough=distance(origin,next.interaction||next.target)<=next.range;
+  const text=closeEnough?next.arrival:next.text;
+  if(distance(origin,next.target)<=ARROW_RADIUS)return step(text);
+  return {...next,text,origin};
 }

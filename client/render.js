@@ -466,13 +466,9 @@ export class Renderer {
         const desired=Math.atan2(dy,dx);
         this.guideAngle=this.guideAngle==null||this.settings.reducedMotion
           ?desired:lerpAngle(this.guideAngle,desired,1-Math.exp(-18*dt));
-        const margin=20*unit;
-        const offscreen=tx<margin||tx>W-margin||ty<margin||ty>H-margin;
-        const edgeX=dx===0?Infinity:((dx>0?W-margin:margin)-ax)*d/dx;
-        const edgeY=dy===0?Infinity:((dy>0?H-margin:margin)-ay)*d/dy;
-        const reach=offscreen?Math.max(0,Math.min(edgeX,edgeY)):Math.min(43*unit,d+14*unit);
-        const x=Math.max(margin,Math.min(W-margin,ax+dx/d*reach));
-        const y=Math.max(margin,Math.min(H-margin,ay+dy/d*reach));
+        const reach=2*TS*S;
+        const x=ax+Math.cos(this.guideAngle)*reach;
+        const y=ay+Math.sin(this.guideAngle)*reach;
         ctx.save();ctx.translate(x,y);ctx.rotate(this.guideAngle);ctx.scale(unit,unit);
         ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-5,-7);ctx.lineTo(-3,0);ctx.lineTo(-5,7);ctx.closePath();
         ctx.strokeStyle='#16222c';ctx.lineWidth=3;ctx.stroke();

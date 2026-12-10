@@ -116,7 +116,10 @@
       <div id="prompts" class="prompts" aria-live="polite"></div>
       <div id="ability" class="ability"><div class="ab-ring"><div id="ab-fill"></div></div><div><b id="ab-name">Ability</b><small id="ab-state">Space</small></div></div>
       <div id="emotes" class="emotes" aria-label="Quick messages"></div>
-      <div id="captions" class="captions" aria-live="polite"></div>
+      <div id="top-notices">
+        <p id="sign-notice" class="cap" role="status" hidden></p>
+        <div id="captions" class="captions" aria-live="polite"></div>
+      </div>
       <div id="stamina" class="stamina"><progress aria-label="Stamina" id="stamina-fill" max="1" value="1"></progress></div>
       <div id="touch" class="touch" aria-hidden="false">
         <div id="stick" class="stick"><div id="knob" class="knob"></div></div>
@@ -154,6 +157,7 @@
         <label class="check"><input type="checkbox" id="set-motion"> Reduced motion (less shaking, bobbing and flashing)</label>
         <label class="check"><input type="checkbox" id="set-captions" checked> Show sound captions</label>
         <label class="check"><input type="checkbox" id="set-bigtext"> Larger text</label>
+        <label class="check"><input type="checkbox" id="set-labels"> Always show labels</label>
         <label class="field">Touch controls
           <select id="set-touch"><option value="auto">Automatic</option><option value="on">Always show</option><option value="off">Hide</option></select>
         </label>

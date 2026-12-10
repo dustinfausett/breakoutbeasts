@@ -26,7 +26,6 @@ export class Renderer {
     this.map = null;
     this.world = null;
     this.fx = [];
-    this.bubbles = [];
     this.scale = 3;
     this.cam = { x: 0, y: 0 };
     this.settings = { reducedMotion: false };
@@ -52,7 +51,7 @@ export class Renderer {
 
   setWorld(world) {
     this.world=world;this.guideAngle=null;this._setMapArea(world.zoo.id==='city'?[0,0,159,127]:[0,0,world.w-1,world.h-1]);
-    this.fx=[];this.bubbles=[];
+    this.fx=[];
   }
 
   _setMapArea(rect){
@@ -84,21 +83,22 @@ export class Renderer {
       if(d.kind==='runway'){g.fillStyle='#596064';g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle='#eee5c4';for(let y=24;y<d.h*16;y+=56)g.fillRect(ox+d.w*8-5,oy+y,10,26);g.strokeStyle='#e7dfc0';g.lineWidth=3;g.strokeRect(ox+8,oy+8,d.w*16-16,d.h*16-16);continue;}
       if(d.kind==='plane')continue;
       if(d.kind==='parkingBay'){g.strokeStyle='#d8d8b7';g.lineWidth=1;g.strokeRect(ox,oy,d.w*16,d.h*16);continue;}
-      if(airportDecor(g,d,ox,oy))continue;
-      if(d.kind==='shelfLabel'){g.fillStyle='#fff1ac';g.fillRect(ox-2,oy-10,Math.max(40,d.text.length*6+4),13);g.fillStyle='#292b32';g.font='bold 10px monospace';g.textAlign='left';g.fillText(d.text,ox,oy);continue;}
+      if(airportDecor(g,d,ox,oy,this.settings.labels))continue;
+      if(['shelfLabel','interiorSign','habitatLabel','street'].includes(d.kind)){
+        g.fillStyle='#634d39';g.fillRect(ox+1,oy+1,14,10);
+        g.fillStyle='#d6b882';g.fillRect(ox+3,oy+3,10,5);
+        g.fillStyle='#98774d';g.fillRect(ox+5,oy+5,6,1);continue;
+      }
       if(d.kind==='foodShelf'){g.fillStyle='#795236';g.fillRect(ox,oy,d.w*16,d.h*16);for(let x=4;x<d.w*16;x+=12){g.fillStyle=d.food==='meat'?'#ce6d64':d.food==='fish'?'#85b9c3':'#efca55';g.fillRect(ox+x,oy+8,8,5);g.fillRect(ox+x+2,oy+5,4,10);}g.fillStyle='#d6b581';g.fillRect(ox,oy+22,d.w*16,3);continue;}
-      if(d.kind==='interiorSign'){g.fillStyle='#e6c879';g.font='bold 12px monospace';g.textAlign='left';g.fillText(d.text,ox,oy);continue;}
       if(d.kind==='thriftArt'){if(IMAGES['thrift-props'])atlasDraw(g,IMAGES['thrift-props'],d.index,4,2,ox,oy,d.w*16,d.h*16);continue;}
       if(d.kind==='wayfinding'){if(IMAGES['thrift-props'])atlasDraw(g,IMAGES['thrift-props'],7,4,2,ox-10,oy-16,40,40);else{g.fillStyle='#68472d';g.fillRect(ox+6,oy,3,25);g.fillStyle='#c9a369';g.fillRect(ox-10,oy-8,40,14);}g.fillStyle='#173b35';g.font='bold 7px monospace';g.textAlign='center';g.fillText({up:'↑',down:'↓',left:'←',right:'→'}[d.arrow],ox+9,oy-3);continue;}
-      if(d.kind==='habitatLabel'){g.fillStyle='#704e35';g.fillRect(ox-24,oy-4,48,12);g.fillStyle='#ffe4aa';g.font='bold 6px monospace';g.textAlign='center';g.fillText(d.text,ox,oy+4);continue;}
       if(d.kind==='habitatProp'){this._drawHabitatProp(g,d,ox,oy);continue;}
       if(d.kind==='shopArt'){if(IMAGES['city-props'])atlasDraw(g,IMAGES['city-props'],d.index,4,2,ox,oy,d.w*16,d.h*16);continue;}
       if(d.kind==='toolShelf'){g.fillStyle='#64482f';g.fillRect(ox,oy,d.w*16,d.h*16);for(let y=6;y<d.h*16;y+=14){g.fillStyle='#c5a46c';g.fillRect(ox,oy+y,d.w*16,3);for(let x=5;x<d.w*16;x+=10){g.fillStyle='#a9bdc0';g.fillRect(ox+x,oy+y-5,3,8);}}continue;}
       if(d.kind==='clothesRack')continue;
       if(d.kind==='cityCounter'){g.fillStyle='#6b756e';g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle='#c4b594';g.fillRect(ox,oy,d.w*16,4);continue;}
-      if(d.kind==='cityBuilding'){g.fillStyle='#263b43';g.fillRect(ox-3,oy-3,d.w*16+6,d.h*16+6);g.fillStyle=d.color;g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle=d.zoo?'#739166':'#baae8b';g.fillRect(ox+5,oy+5,d.w*16-10,12);g.fillStyle='#345464';for(let x=12;x<d.w*16-12;x+=24)for(let y=25;y<d.h*16-24;y+=28)g.fillRect(ox+x,oy+y,14,17);g.fillStyle='#e1c884';g.font='bold 12px monospace';g.textAlign='center';g.fillText(d.text,ox+d.w*8,oy+d.h*16-12);continue;}
-      if(d.kind==='street'){g.fillStyle='#dddaa8';g.font='bold 5px monospace';g.textAlign='center';g.fillText(d.text,ox,oy);continue;}
-      if(d.kind==='lotExit'){g.fillStyle='#375d51';g.fillRect(ox,oy,d.w*16,d.h*16);g.strokeStyle='#d4d6a4';g.lineWidth=2;g.strokeRect(ox+1,oy+1,d.w*16-2,d.h*16-2);g.fillStyle='#efe7b0';g.font='bold 12px monospace';g.textAlign='center';g.fillText('EXIT',ox+d.w*8,oy+d.h*8+4);continue;}
+      if(d.kind==='cityBuilding'){g.fillStyle='#263b43';g.fillRect(ox-3,oy-3,d.w*16+6,d.h*16+6);g.fillStyle=d.color;g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle=d.zoo?'#739166':'#baae8b';g.fillRect(ox+5,oy+5,d.w*16-10,12);g.fillStyle='#345464';for(let x=12;x<d.w*16-12;x+=24)for(let y=25;y<d.h*16-24;y+=28)g.fillRect(ox+x,oy+y,14,17);g.fillStyle='#e1c884';g.font='bold 12px monospace';g.textAlign='center';if(this.settings.labels)g.fillText(d.text,ox+d.w*8,oy+d.h*16-12);continue;}
+      if(d.kind==='lotExit'){g.fillStyle='#375d51';g.fillRect(ox,oy,d.w*16,d.h*16);g.strokeStyle='#d4d6a4';g.lineWidth=2;g.strokeRect(ox+1,oy+1,d.w*16-2,d.h*16-2);g.fillStyle='#efe7b0';g.font='bold 12px monospace';g.textAlign='center';if(this.settings.labels)g.fillText('EXIT',ox+d.w*8,oy+d.h*8+4);continue;}
       if(d.kind==='parkedCar'){
         if(this.world.zoo.id!=='city')for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++)drawTile(g,T.PATH,d.x+x,d.y+y,ox+x*16,oy+y*16,'outside',null);
         g.strokeStyle='#b7b99a';g.lineWidth=1;g.strokeRect(ox-2,oy-3,d.w*16+4,d.h*16+6);
@@ -132,7 +132,7 @@ export class Renderer {
   }
 
   // ---------- effects ----------
-  addEvent(ev, nameOf) {
+  addEvent(ev) {
     const rm = this.settings.reducedMotion;
     const at = (x, y) => [x + 0.5, y + 0.5];
     const burst = (x, y, color, n = 10, spd = 2.5) => {
@@ -151,16 +151,11 @@ export class Renderer {
       case 'splash': burst(ev.x, ev.y, '#8ac0f0', 14, 3); break;
       case 'slide': burst(ev.x, ev.y, '#e8f4ff', 8); break;
       case 'gate': this.fx.push({ kind: 'spark', x: ev.x + 0.5, y: ev.y + 0.5, t: 0, life: 0.8 }); break;
-      case 'jam': this.fx.push({ kind: 'text', x: ev.x + 0.5, y: ev.y, text: 'JAMMED!', t: 0, life: 1.6, color: '#9aff7a' }); break;
-      case 'noise': if (!rm) this.fx.push({ kind: 'ring', x: ev.x, y: ev.y, t: 0, life: 0.9, r: ev.r, color: '#ffd23a' }); else this.fx.push({ kind: 'text', x: ev.x, y: ev.y - 1, text: 'NOISE', t: 0, life: 1, color: '#ffd23a' }); break;
+      case 'noise': if (!rm) this.fx.push({ kind: 'ring', x: ev.x, y: ev.y, t: 0, life: 0.9, r: ev.r, color: '#ffd23a' }); break;
       case 'reach': this.fx.push({ kind: 'spark', x: ev.x + 0.5, y: ev.y + 0.5, t: 0, life: 0.6 }); break;
       case 'socket': case 'unlock': this.fx.push({ kind: 'spark', x: ev.x + 0.5, y: ev.y + 0.5, t: 0, life: 1 }); burst(ev.x + 0.5, ev.y + 0.5, '#ffe36a', 12); break;
-      case 'capture': this.fx.push({ kind: 'text', x: ev.x, y: ev.y - 1, text: 'CAUGHT!', t: 0, life: 1.5, color: '#ff7a6a' }); break;
-      case 'rattle': this.fx.push({ kind: 'text', x: ev.x + 0.5, y: ev.y - 0.5, text: 'CLANG!', t: 0, life: 1.2, color: '#ffd23a' }); break;
-      case 'emote': this.bubbles.push({ pid: ev.pid, text: ev.text, t: 0, life: 3 }); break;
       case 'lookout': this.fx.push({ kind: 'ring', x: null, pid: ev.pid, t: 0, life: 1.2, r: 8, color: '#ffe36a' }); break;
     }
-    void nameOf;
   }
 
   _stepFx(dt) {
@@ -169,8 +164,6 @@ export class Renderer {
       if (f.kind === 'p') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 6 * dt; }
     }
     this.fx = this.fx.filter((f) => f.t < f.life);
-    for (const b of this.bubbles) b.t += dt;
-    this.bubbles = this.bubbles.filter((b) => b.t < b.life);
   }
 
   // ---------- main draw ----------
@@ -397,64 +390,43 @@ export class Renderer {
       ctx.fillStyle = bg; ctx.fillRect(Math.round(x - pw / 2), Math.round(y - ph), Math.round(pw), Math.round(ph));
       ctx.fillStyle = color; ctx.fillText(text, Math.round(x), Math.round(y - fs * 0.12));
     };
-    // signs near the player
-    for (const d of w.zoo.decor) {
-      if (!['sign','wayfinding'].includes(d.kind) || !visible(d.x+.5,d.y+.5)) continue;
-      const dd = Math.hypot(d.x + 0.5 - me.x, d.y + 0.5 - me.y);
-      if (dd > 5) continue;
-      const [sx, sy] = toS(d.x + 0.5, d.y);
-      label(d.kind==='wayfinding'?`${{up:'↑',down:'↓',left:'←',right:'→'}[d.arrow]} ${d.text} · ${d.detail}`:d.text, sx, sy - 2 * S, '#ffe9b0');
-    }
-    for(const o of w.defs.objects){
-      if(!['supplies','escapeBuild','escapeDig'].includes(o.kind)||Math.hypot(o.x+.5-me.x,o.y+.5-me.y)>3)continue;
-      const [sx,sy]=toS(o.x+.5,o.y);
-      label(o.kind==='supplies'?'Salvage · hold E':o.kind==='escapeBuild'?'Ramp site · hold E':'Soil site · hold E',sx,sy-3*S,'#ffe9b0');
-    }
-    for(const passage of w.defs.objects.filter(o=>o.kind==='fusePassage')){
-      if(Math.hypot(passage.x+.5-me.x,passage.y+.5-me.y)>7||!visible(passage.x+.5,passage.y+.5))continue;
-      const [sx,sy]=toS(passage.x+.5,passage.y);label(passage.label,sx,sy-3*S,'#ffe29a');
-    }
-    for(const bay of w.defs.bays){
-      const entrance=w.zoo.bays[bay.index].entrance;
-      if(Math.hypot(entrance[0]+.5-me.x,entrance[1]+.5-me.y)>11||!visible(entrance[0]+.5,entrance[1]+.5))continue;
-      const mine=snap.obj.power.parts.some(p=>p.pid===me.id&&p.bay===bay.index+1),[sx,sy]=toS(entrance[0]+.5,entrance[1]+.5);
-      label(bay.used?`FUSE ${bay.index+1}${mine?' · YOURS':''}`:`Unused bay ${bay.index+1}`,sx,sy, bay.used?'#ffe29a':'#98a59f');
-    }
-    for (const p of players) {
-      if ((p.airStatus&&p.airStatus!=='aboard'&&!p.airJump)||p.car || p.plane || (p.s & PF.UNDER)||!visible(p.x,p.y)) continue;
-      const [sx, sy] = toS(p.x, p.y);
-      const top = sy - 18 * S;
-      const mine = p.id === w.myId;
-      let tag = p.n;
-      if (p.s & PF.CAUGHT) tag += ' — caught!';
-      else if (p.s & PF.HIDDEN) tag += ' (hidden)';
-      else if (p.s & PF.SHELL) tag += ' (shell)';
-      else if (!p.con) tag += ' (offline)';
-      label(tag, sx, top, mine ? '#ffe36a' : '#ffffff');
-      if(p.mu)label('MUZZLED',sx,top-fs*1.35,'#ffb796');
-      if (p.c&&!this.settings.compactHUD) label(p.c === 'wood' ? 'carrying log' : 'carrying fuse', sx, top - fs * 1.35, '#ffd27a');
-      if (mine&&!this.settings.compactHUD&&!['city','airborne'].includes(this.world.zoo.id)) label(this.world.zoo.id==='parking'?`Car keys: ${p.ck||0}`:`Cage keys: ${p.ck || 0} · Bundles: ${p.supplies || 0}/2`, sx, top - fs * 2.7, '#ffe36a');
-    }
-    for (const b of this.bubbles) {
-      const p = players.find((q) => q.id === b.pid); if (!p) continue;
-      const [sx, sy] = toS(p.x, p.y);
-      label('“' + b.text + '”', sx, sy - 18 * S - fs * 2.8, '#1a1a2a', 'rgba(255,255,255,0.92)');
-    }
-    for (const s of staff) {
-      const [sx, sy] = toS(s.x, s.y);
-      if (s.s === 2) label('!', sx, sy - 16 * S, '#fff', '#d8342a');
-      else if (s.s === 5) label('Gotcha!', sx, sy - 16 * S, '#fff', '#8a2a8a');
-      else if(s.s===6)label('Zzz',sx,sy-10*S,'#b8e7ff');
-      else if (s.ar) label('ALERT', sx, sy - 16 * S, '#1a1a1a', '#ffad48');
-      else if (s.al > 0.05 || s.s === 1 || s.s === 3) {
-        const icon = s.s === 3 ? '?' : '?';
-        label(icon + ' ' + Math.round(s.al * 100) + '%', sx, sy - 16 * S, '#1a1a1a', s.al > 0.6 ? '#ff9a3a' : '#ffd23a');
+    if(this.settings.labels){
+      for(const o of w.defs.objects){
+        if(!['supplies','escapeBuild','escapeDig'].includes(o.kind)||Math.hypot(o.x+.5-me.x,o.y+.5-me.y)>3)continue;
+        const [sx,sy]=toS(o.x+.5,o.y);
+        label(o.kind==='supplies'?'Salvage · hold E':o.kind==='escapeBuild'?'Ramp site · hold E':'Soil site · hold E',sx,sy-3*S,'#ffe9b0');
+      }
+      for(const passage of w.defs.objects.filter(o=>o.kind==='fusePassage')){
+        if(Math.hypot(passage.x+.5-me.x,passage.y+.5-me.y)>7||!visible(passage.x+.5,passage.y+.5))continue;
+        const [sx,sy]=toS(passage.x+.5,passage.y);label(passage.label,sx,sy-3*S,'#ffe29a');
+      }
+      for(const bay of w.defs.bays){
+        const entrance=w.zoo.bays[bay.index].entrance;
+        if(Math.hypot(entrance[0]+.5-me.x,entrance[1]+.5-me.y)>11||!visible(entrance[0]+.5,entrance[1]+.5))continue;
+        const mine=snap.obj.power.parts.some(p=>p.pid===me.id&&p.bay===bay.index+1),[sx,sy]=toS(entrance[0]+.5,entrance[1]+.5);
+        label(bay.used?`FUSE ${bay.index+1}${mine?' · YOURS':''}`:`Unused bay ${bay.index+1}`,sx,sy, bay.used?'#ffe29a':'#98a59f');
+      }
+      for (const p of players) {
+        if ((p.airStatus&&p.airStatus!=='aboard'&&!p.airJump)||p.car || p.plane || (p.s & PF.UNDER)||!visible(p.x,p.y)) continue;
+        const [sx, sy] = toS(p.x, p.y);
+        const top = sy - 18 * S;
+        const mine = p.id === w.myId;
+        let tag = p.n;
+        if (p.s & PF.CAUGHT) tag += ' — caught!';
+        else if (p.s & PF.HIDDEN) tag += ' (hidden)';
+        else if (p.s & PF.SHELL) tag += ' (shell)';
+        else if (!p.con) tag += ' (offline)';
+        label(tag, sx, top, mine ? '#ffe36a' : '#ffffff');
+        if(p.mu)label('MUZZLED',sx,top-fs*1.35,'#ffb796');
+        if (p.c&&!this.settings.compactHUD) label(p.c === 'wood' ? 'carrying log' : 'carrying fuse', sx, top - fs * 1.35, '#ffd27a');
+        if (mine&&!this.settings.compactHUD&&!['city','airborne'].includes(this.world.zoo.id)) label(this.world.zoo.id==='parking'?`Car keys: ${p.ck||0}`:`Cage keys: ${p.ck || 0} · Bundles: ${p.supplies || 0}/2`, sx, top - fs * 2.7, '#ffe36a');
       }
     }
-    for (const f of this.fx) {
-      if (f.kind !== 'text') continue;
-      const [sx, sy] = toS(f.x, f.y - f.t * 0.6);
-      ctx.globalAlpha = 1 - f.t / f.life; label(f.text, sx, sy, f.color); ctx.globalAlpha = 1;
+    for(const guard of staff){
+      if(guard.s!==2&&guard.al<=.05&&guard.s!==1&&guard.s!==3)continue;
+      const [sx,sy]=toS(guard.x,guard.y);
+      if(guard.s===2)label('!',sx,sy-16*S,'#fff','#d8342a');
+      else label('?',sx,sy-16*S,'#1a1a1a','#ffd23a');
     }
     if(view.guide?.target&&view.guide.origin){
       const guide=view.guide;
@@ -682,7 +654,6 @@ export class Renderer {
       ctx.fillStyle='#8cdbdf';ctx.fillRect(x+1,-10,1,3);
     }
     ctx.restore();
-    if(n.asleep){ctx.fillStyle='#fff0bf';ctx.font='8px monospace';ctx.fillText('z',n.x*TS+8,n.y*TS-8);}
   }
 
   _drawStaff(ctx, s, now) {

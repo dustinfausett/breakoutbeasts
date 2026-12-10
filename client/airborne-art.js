@@ -24,10 +24,8 @@ export function drawAirDecor(ctx,d,x,y){
     return true;
   }
   if(d.kind==='airSign'){
-    const width=d.text.length*6+12;
-    ctx.fillStyle='#173347';ctx.fillRect(x+8-width/2,y+1,width,13);
-    ctx.fillStyle='#bce2ed';ctx.font='bold 9px monospace';ctx.textAlign='center';
-    ctx.fillText(d.text,x+8,y+11);
+    ctx.fillStyle='#173347';ctx.fillRect(x-4,y+1,24,13);
+    ctx.fillStyle='#bce2ed';ctx.fillRect(x,y+4,16,2);ctx.fillRect(x,y+8,11,2);
     return true;
   }
   return false;

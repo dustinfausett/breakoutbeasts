@@ -243,9 +243,24 @@ function nextWaypoint(w,me,target,range){
   route.cursor=Math.max(route.cursor,index);
   const first=route.path[index+1];
   if(!first||!pass(...first))return null;
+  const [dx,dy]=[first[0]-x,first[1]-y];
   const center=point(x+.5,y+.5);
-  if(index>0&&distance(me,center)>.29)return center;
-  return point(first[0]+.5,first[1]+.5);
+  const sideways=dx?me.y-center.y:me.x-center.x;
+  if(Math.abs(sideways)>.19){
+    const next=point(first[0]+.5,first[1]+.5);
+    // Only recenter when the straight line would clip the inside of a corner.
+    for(let i=1;i<=5;i++){
+      if(!canOccupy(w,me.a,me.x+(next.x-me.x)*i/5,me.y+(next.y-me.y)*i/5,null))return center;
+    }
+  }
+  // Follow the straight section ahead. Tile centers behind the player are not goals.
+  let aim=first;
+  for(let i=2;i<=4;i++){
+    const tile=route.path[index+i];
+    if(!tile||tile[0]!==x+dx*i||tile[1]!==y+dy*i||!pass(...tile))break;
+    aim=tile;
+  }
+  return point(aim[0]+.5,aim[1]+.5);
 }
 
 export function guideFor(w){

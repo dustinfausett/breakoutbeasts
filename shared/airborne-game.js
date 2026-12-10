@@ -479,6 +479,7 @@ export class AirborneGame extends Game {
   }
 
   rummage(p,bag){
+    (p.searchedBags??=new Set()).add(bag.id);
     const part=this.replicaSources[1].has(bag.id)&&!this.usedStuffing.has(bag.id)&&this.collectPart(p,1);
     if(part)this.usedStuffing.add(bag.id);
     if(bag.id===this.flashlightBag&&!this.flashlightTaken){
@@ -572,7 +573,7 @@ export class AirborneGame extends Game {
     const me=super.personal(pid);
     if(!me)return me;
     const p=this.players.get(pid);
-    return {...me,airDeath:p.airDeath,airDrag:p.airDrag,flashlight:p.flashlight,special:me.special||!!p.airDrag||p.airStatus!=='aboard'||!!p.caged};
+    return {...me,airDeath:p.airDeath,airDrag:p.airDrag,flashlight:p.flashlight,guideSearched:[...(p.searchedBags||[]),...(p.searchedSeats||[])],special:me.special||!!p.airDrag||p.airStatus!=='aboard'||!!p.caged};
   }
 
   results(){

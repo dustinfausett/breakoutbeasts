@@ -1,3 +1,4 @@
+import {guideFor} from './guide.js';
 import {mountArcadeUI,updateArcadeUI} from './arcade-ui.js';
 import {showEventCaption} from './event-captions.js';
 import {mountPrisonUI,updatePrisonUI} from './prison-ui.js';
@@ -30,7 +31,7 @@ const params = new URLSearchParams(location.search);
 const AUTOPILOT = params.get('autopilot') === '1';
 
 // ---------------- settings ----------------
-const DEFAULTS = { music: 40, sfx: 70, mute: false, motion: false, captions: true, bigtext: false, hard: false, touch: 'auto', touchSide:'left' };
+const DEFAULTS = { guide: false, music: 40, sfx: 70, mute: false, motion: false, captions: true, bigtext: false, hard: false, touch: 'auto', touchSide:'left' };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('bb-settings') || '{}') }; } catch { return { ...DEFAULTS }; } }
 function saveSettings() { try { localStorage.setItem('bb-settings', JSON.stringify(settings)); } catch { /* storage unavailable */ } }
 const settings = loadSettings();
@@ -75,6 +76,14 @@ function setObjectivesOpen(open){
   app.objectivesOpen=!!open;$('#objectives').hidden=!open;$('#objectives').classList.remove('collapsed');
   $('#objectives-toggle').setAttribute('aria-expanded',String(!!open));layoutNavigatorGPS();layoutCityStatus();
 }
+const guideToggle=$('#guide-toggle');
+guideToggle.checked=settings.guide;
+guideToggle.addEventListener('keydown',e=>{if(e.code==='Space')e.stopPropagation();});
+guideToggle.addEventListener('change',()=>{
+  settings.guide=guideToggle.checked;
+  saveSettings();
+  updateGuide();
+});
 $('#objectives-toggle').addEventListener('click',()=>setObjectivesOpen(!app.objectivesOpen));
 $('#objectives-toggle').addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();e.stopPropagation();if(!e.repeat)setObjectivesOpen(!app.objectivesOpen);}});
 function resizeGame(){
@@ -278,6 +287,7 @@ function connStatus(state, info) {
 
 // ---------------- game ----------------
 function enterGame(msg) {
+  app.guide=null;
   app.airRejoin=null;
   updateArcadeUI(null);updatePrisonUI(null,0);updateDigPicker(null,null);updateLiveMap(null);updateRescueUI(null,null);updateCityUI(null,null,null);
   setObjectivesOpen(false);
@@ -521,7 +531,7 @@ function updateHUD() {
   }
   if(o.parking?.holding?.captured)h+=`<p class="o">${o.parking.holding.captured} animals in the holding cage. ${o.parking.holding.allCaptured?'Everyone hold E at separate walls!':'An uncaptured animal can open its door.'}</p>`;
   if(o.stage==='city'&&s.rescue){const r=s.rescue,mine=r.power.team.find(p=>p.id===app.myId),zoo=r.animals.filter(a=>a.scene.startsWith('zoo')&&a.state==='escaped').length,pets=r.animals.filter(a=>a.scene==='petstore'&&a.state==='escaped').length,control=r.animals.filter(a=>a.scene==='control'&&a.state==='escaped').length;h=`<h4 id="obj-h">City rescue — objectives</h4><div class="detail"><p>Find cash at Cedar Bank. Each teammate needs a tool from Beaver Hardware for the gorilla habitat. Buy disguises at Second Paw Thrift.</p><div class="o">${ck(r.power.done)}Habitat relays: ${r.power.inserted}/${r.power.need}</div>${mine?`<div class="sub">Your fuse: ${mine.index+1} · ${mine.index<4?'zoo gardens':mine.index<6?'upper terrace':'wetlands & bird house'} · ${mine.inserted?'connected':mine.collected?'bring it to the garden generator':'find and collect it'}</div>`:''}<div class="o">${ck(r.signal)}Habitat signal house: five tasks per player</div><div class="o">${ck(zoo===12)}Zoo animals safely free: ${zoo}/12</div><div class="o">${ck(pets===4)}Pet-store animals safely free: ${pets}/4</div><div class="o">${ck(control===3)}Animal Control rescues: ${control}/3</div><div class="now">${r.freed===r.total?'All animals free and roaming the city! Enter Wildwing Airport, board the plane and operate your flight controls.':'Use stairs and animal houses to reach every habitat. Each numbered team handle needs its own operator.'}</div><p>Keepers can identify a reported outfit. Change clothes or break sight and hide in bushes.</p></div>`;}
-  const box = $('#objectives');
+  const box = $('#objectives-content');
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h;  }
 
   // team
@@ -607,14 +617,23 @@ function frame(now) {
     app.tickAcc += dt;
     while (app.tickAcc >= TICK) { app.tickAcc -= TICK; gameTick(); }
     const local = app.world.localPos(now);
-    app.renderer.draw(now, dt, { local });
+    app.renderer.draw(now, dt, { local, guide: app.overlay||app.paused?null:app.guide });
     app.hudT -= dt;
-    if (app.hudT <= 0) { app.hudT = 0.1; updateHUD(); }
+    if (app.hudT <= 0) { app.hudT = 0.1; updateHUD(); updateGuide(); }
     // footsteps
     const me = app.world.me();
     if (me && me.mv) { app.footT -= dt; if (app.footT <= 0) { audio.play('foot'); app.footT = me.a === 'tortoise' ? 0.6 : 0.3; } }
   }
   requestAnimationFrame(frame);
+}
+
+function updateGuide(){
+  app.guide=settings.guide&&!app.paused&&!app.overlay&&app.world?.snap?guideFor(app.world):null;
+  const instruction=$('#guide-instruction');
+  const text=app.guide?.text||'';
+  if(instruction.textContent!==text)instruction.textContent=text;
+  instruction.hidden=!text;
+  $('#hud').classList.toggle('guide-visible',!!text);
 }
 
 function gameTick() {

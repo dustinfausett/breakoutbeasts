@@ -43,7 +43,7 @@ export function buildAirborne(){
   for(const [index,x,y] of [[0,2,13],[1,16,16],[2,7,19],[3,5,22],[4,13,25],[5,11,28],[6,2,31],[7,16,34]]){
     object('under-seat-'+index,'airUnderSeat',x,y,'Under the seat',index);
   }
-  for(const [x,y,text] of [[9,2,'COCKPIT'],[9,43,'CARGO HOLD']])decor.push({kind:'airSign',x,y,text});
+  for(const [x,y,text] of [[9,43,'CARGO HOLD']])decor.push({kind:'airSign',x,y,text});
   for(let y=13;y<35;y+=3){
     decor.push({kind:'airWindow',x:1,y},{kind:'airWindow',x:17,y});
   }

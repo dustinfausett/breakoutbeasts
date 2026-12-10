@@ -853,7 +853,8 @@ outfit that fits your animal or for the flashlight. Press **Space** to switch
 the flashlight on or off.
 
 Each replica needs fasteners from a passenger's pocket, stuffing from cargo
-luggage, and fabric from under a seat. Search the seat to reveal the fabric, then
+luggage, and fabric from under a seat. The hiding spots change with each flight.
+Search the seat to reveal the fabric, then
 hold **E** again to pick it up. Collected parts float above their carriers until
 assembly. A solo player collects all three. A
 two-animal crew shares them, and larger crews need three different collectors

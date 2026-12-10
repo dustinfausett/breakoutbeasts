@@ -46,6 +46,7 @@ export async function run({mobile=false}={}){
    else await page.keyboard.up('KeyE');
    if(room.phase==='playing')await waitFor(()=>!p.input.e);
   }
+  await page.screenshot({path:SHOTS+(mobile?'/wildwing-cockpit-phone.png':'/wildwing-cockpit.png')});
   await press('cabin-door',()=>p.location==='upper');
   await at('cabin-seat-26');
   await page.screenshot({path:SHOTS+(mobile?'/wildwing-cabin-phone.png':'/wildwing-cabin.png')});
@@ -71,14 +72,20 @@ export async function run({mobile=false}={}){
   report.ok('quiet pickpocketing leaves the marshal undercover',!g.alerted&&g.staff.length===0);
   await press('cabin-seat-'+alert.index,()=>g.alerted);
   report.ok('a noticed theft reveals the air marshal',g.staff.length===1);
-  await press('under-seat-0',()=>g.obj('under-seat-0').state===1);
+  if(!g.kits[0].parts[0]){
+   const source=g.passengers.find(n=>g.replicaSources[0].has(n.id));
+   await press('cabin-seat-'+source.index,()=>g.kits[0].parts[0]===p.id);
+  }
+  const seat=[...g.replicaSources[2]][0];
+  await press(seat,()=>g.obj(seat).state===1);
   report.ok('searching reveals fabric before it enters inventory',g.kits[0].parts[2]===null);
-  await press('under-seat-0',()=>g.kits[0].parts[2]===p.id);
+  await press(seat,()=>g.kits[0].parts[2]===p.id);
   await press('cargo-stairs',()=>p.location==='cargo');
   const disguise=JSON.stringify(p.outfit);
   const bag=[...g.disguises.get(p.animal).keys()].find(id=>id!==g.flashlightBag);
   await press(bag,()=>JSON.stringify(p.outfit)!==disguise);
   await press(g.flashlightBag,()=>p.flashlight);
+  if(!g.kits[0].parts[1])await press([...g.replicaSources[1]][0],()=>g.kits[0].parts[1]===p.id);
   await page.keyboard.press('Space');
   await waitFor(()=>p.lightOn);
   await press('parachutes',()=>p.parachute);

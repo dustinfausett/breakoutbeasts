@@ -34,10 +34,10 @@ export class AirborneGame extends Game {
     this.usedStuffing=new Set();
     this.cages=[];
     const bags=this.objects.filter(o=>o.kind==='airLuggage');
-    const shuffle=()=>bags.map(o=>[this.rng(),o.id]).sort((a,b)=>a[0]-b[0]).map(([,id])=>id);
-    this.flashlightBag=shuffle()[0];
+    const shuffle=items=>items.map(o=>[this.rng(),o.id]).sort((a,b)=>a[0]-b[0]).map(([,id])=>id);
+    this.flashlightBag=shuffle(bags)[0];
     this.disguises=new Map(ANIMAL_IDS.map(animal=>[
-      animal,new Map(shuffle().slice(0,4).map(id=>[id,Math.floor(this.rng()*3)])),
+      animal,new Map(shuffle(bags).slice(0,4).map(id=>[id,Math.floor(this.rng()*3)])),
     ]));
     this.outcome=null;
     this.pockets=0;
@@ -47,6 +47,11 @@ export class AirborneGame extends Game {
       ...s,id:'passenger-'+s.index,x:s.x+.5,y:s.y+.5,alert:s.index%4===2,picked:false,color:s.index%4,
     }));
     this.marshalSeat=this.passengers[Math.floor(this.rng()*this.passengers.length)].index;
+    this.replicaSources=[
+      new Set(shuffle(this.passengers.filter(p=>p.index!==this.marshalSeat)).slice(0,12)),
+      new Set(shuffle(bags).slice(0,10)),
+      new Set(shuffle(this.objects.filter(o=>o.kind==='airUnderSeat')).slice(0,4)),
+    ];
     for(const passenger of this.passengers)this.obj('cabin-seat-'+passenger.index).walkable=false;
     for(const p of this.activePlayers())this.initAirbornePlayer(p);
     this.rebuildBlock();
@@ -276,7 +281,7 @@ export class AirborneGame extends Game {
       }
       case 'airSeat': {
         const passenger=this.passengers.find(n=>n.index===o.index&&(n.index!==this.marshalSeat||!this.alerted));
-        if(passenger)return passenger.picked&&(passenger.partTaken||!this.availableKit(p,0))?hint('This passenger has already been pickpocketed'):
+        if(passenger)return passenger.picked&&(passenger.partTaken||!this.replicaSources[0].has(passenger.id)||!this.availableKit(p,0))?hint('This passenger has already been pickpocketed'):
           hold('Hold E to pickpocket',1.35);
         if(this.activePlayers().some(q=>q.hiddenSeat===o.index))return hint('Seat occupied');
         return {text:'Sit in the empty seat to hide',run:()=>{
@@ -329,6 +334,11 @@ export class AirborneGame extends Game {
       case 'airSeat':this._pickPassenger(p,o);break;
       case 'airUnderSeat':
         if(!o.state){
+          if(!this.replicaSources[2].has(o.id)){
+            (p.searchedSeats??=new Set()).add(o.id);
+            this.msg(p,'Nothing under this seat. Try another one.');
+            break;
+          }
           o.state=1;
           this.msg(p,'Replica fabric found. Release E, then hold E to pick it up.');
         }else if(this.collectPart(p,2)){
@@ -443,7 +453,7 @@ export class AirborneGame extends Game {
   _pickPassenger(p,o){
     const passenger=this.passengers.find(n=>n.index===o.index);
     if(!passenger||this.alerted&&passenger.index===this.marshalSeat)return;
-    if(!passenger.partTaken)passenger.partTaken=this.collectPart(p,0);
+    if(!passenger.partTaken&&this.replicaSources[0].has(passenger.id))passenger.partTaken=this.collectPart(p,0);
     if(passenger.picked)return;
     passenger.picked=true;
     this.pockets++;
@@ -469,7 +479,7 @@ export class AirborneGame extends Game {
   }
 
   rummage(p,bag){
-    const part=!this.usedStuffing.has(bag.id)&&this.collectPart(p,1);
+    const part=this.replicaSources[1].has(bag.id)&&!this.usedStuffing.has(bag.id)&&this.collectPart(p,1);
     if(part)this.usedStuffing.add(bag.id);
     if(bag.id===this.flashlightBag&&!this.flashlightTaken){
       this.flashlightTaken=true;p.flashlight=true;

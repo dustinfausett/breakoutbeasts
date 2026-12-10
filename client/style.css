@@ -318,3 +318,17 @@ body.touch-swapped #touch{scale:-1 1;--edge-right:max(12px,env(safe-area-inset-l
 .touch{position:absolute;inset:0;pointer-events:none}.touch .stick,.touch .tbtn{pointer-events:auto}
 
 #ability[hidden], #tbtn-sp[hidden] { display: none !important; }
+
+
+.guide-toggle{position:absolute;top:8px;right:9px;display:flex;align-items:center;gap:6px;font-weight:700;color:#ffe6a4;cursor:pointer}
+.guide-toggle input{appearance:none;width:30px;height:17px;border:1px solid #adbaa9;border-radius:12px;margin:0;background:#263942;cursor:pointer}
+.guide-toggle input::before{content:'';display:block;width:11px;height:11px;border-radius:50%;background:#d6d9cc;margin:2px}
+.guide-toggle input:checked{background:#427448}
+.guide-toggle input:checked::before{transform:translateX(13px);background:#fff2b7}
+.guide-toggle input:focus-visible{outline:2px solid #ffe6a4;outline-offset:2px}
+#objectives-content h4{min-height:18px;padding-right:70px}
+.guide-instruction{position:absolute;left:8px;top:calc(max(8px,env(safe-area-inset-top)) + 43px);max-width:min(420px,65vw);margin:0;padding:5px 9px;border:1px solid #c1ac69;border-radius:5px;background:#172830f0;color:#fff1b2;font-size:12px;font-weight:700;pointer-events:none;z-index:16}
+.guide-visible #objectives{top:calc(max(8px,env(safe-area-inset-top)) + 96px)}
+
+#objectives{z-index:19}
+@media(max-width:650px){body:has(#objectives:not([hidden])) #live-map{visibility:hidden}}

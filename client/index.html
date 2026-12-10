@@ -105,7 +105,11 @@
 
     <section id="hud" class="screen hud" aria-label="Game status">
       <button id="objectives-toggle" class="objectives-toggle" type="button" aria-expanded="false" aria-controls="objectives">☷ Objectives</button>
-      <div id="objectives" class="objectives" aria-live="polite" hidden></div>
+      <div id="objectives" class="objectives" hidden>
+        <label class="guide-toggle">Guide <input id="guide-toggle" type="checkbox" role="switch"></label>
+        <div id="objectives-content" aria-live="polite"></div>
+      </div>
+      <p id="guide-instruction" class="guide-instruction" role="status" hidden></p>
       <div id="team" class="team"></div>
       <button id="menu-btn" class="btn small menu-btn" data-act="pause" aria-label="Menu (Escape)">☰ Menu</button>
       <div id="waiting" class="waiting" hidden></div>

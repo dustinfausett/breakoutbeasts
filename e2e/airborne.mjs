@@ -23,6 +23,21 @@ export async function run({mobile=false}={}){
   let g=room.game,p=g.activePlayers()[0];
   const touch=mobile?await page.context().newCDPSession(page):null;
   await page.locator('#objectives-toggle').click();
+  await page.locator('#objectives #guide-toggle').check();
+  await waitFor(()=>page.evaluate(()=>window.__bb.app.guide?.target&&document.querySelector('#guide-instruction').textContent.includes('San Diego')));
+  await page.locator('#objectives-toggle').click();
+  report.ok('guide stays active when the Objectives panel closes',await page.locator('#guide-instruction').isVisible());
+  g.autopilot=3;
+  await waitFor(()=>page.evaluate(()=>window.__bb.app.guide?.target&&document.querySelector('#guide-instruction').textContent.includes('Pickpocket')));
+  report.ok('guide routes to the next objective after the cockpit task completes',true);
+  g.autopilot=0;
+
+  await page.locator('#objectives-toggle').click();
+  await page.locator('#guide-toggle').uncheck();
+  await waitFor(()=>page.locator('#guide-instruction').isHidden());
+  await page.locator('#objectives-toggle').click();
+
+  await page.locator('#objectives-toggle').click();
   await waitFor(()=>page.locator('#objectives').innerText().then(t=>t.includes('Passengers pickpocketed')));
   await page.locator('#objectives-toggle').click();
   async function at(id){

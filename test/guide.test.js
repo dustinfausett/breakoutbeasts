@@ -128,3 +128,20 @@ test('Guide reuses a walking route between snapshots until an objective changes'
   }
   assert.ok(reads<200,'cached arrow only checks its immediate waypoint');
 });
+
+test('walking into the next tile keeps the meerkat arrow pointing forward',()=>{
+  const w=view(make('meerkat'));
+  const player=w.me();
+  const start={x:player.x,y:player.y};
+  const first=guideFor(w).target;
+  assert.ok(first);
+  const length=Math.hypot(first.x-start.x,first.y-start.y);
+  const dx=(first.x-start.x)/length,dy=(first.y-start.y)/length;
+  for(const advance of [.51,.69,.87,1.05,1.35,1.48]){
+    player.x=start.x+dx*advance;player.y=start.y+dy*advance;
+    w.snap.time+=.1;
+    const aim=guideFor(w).target;
+    assert.ok(aim);
+    assert.ok((aim.x-player.x)*dx+(aim.y-player.y)*dy>0,'keeps pointing along the route at '+advance);
+  }
+});

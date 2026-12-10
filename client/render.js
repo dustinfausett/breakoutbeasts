@@ -51,7 +51,7 @@ export class Renderer {
   }
 
   setWorld(world) {
-    this.world=world;this._setMapArea(world.zoo.id==='city'?[0,0,159,127]:[0,0,world.w-1,world.h-1]);
+    this.world=world;this.guideAngle=null;this._setMapArea(world.zoo.id==='city'?[0,0,159,127]:[0,0,world.w-1,world.h-1]);
     this.fx=[];this.bubbles=[];
   }
 
@@ -460,8 +460,16 @@ export class Renderer {
       const guide=view.guide;
       const origin=players.find(p=>p.id===w.myId&&!p.car)||guide.origin;
       const [ax,ay]=toS(origin.x,origin.y),[tx,ty]=toS(guide.target.x,guide.target.y);
-      const dx=tx-ax,dy=ty-ay,d=Math.hypot(dx,dy),unit=this.dpr||1;
+      let dx=tx-ax,dy=ty-ay;
+      const [gx,gy]=toS(guide.origin.x,guide.origin.y);
+      const forwardX=tx-gx,forwardY=ty-gy;
+      // Client prediction can run past a waypoint before the next Guide update.
+      if(dx*forwardX+dy*forwardY<=0){dx=forwardX;dy=forwardY;}
+      const d=Math.hypot(dx,dy),unit=this.dpr||1;
       if(d>2){
+        const desired=Math.atan2(dy,dx);
+        this.guideAngle=this.guideAngle==null||this.settings.reducedMotion
+          ?desired:lerpAngle(this.guideAngle,desired,1-Math.exp(-18*dt));
         const margin=20*unit;
         const offscreen=tx<margin||tx>W-margin||ty<margin||ty>H-margin;
         const edgeX=dx===0?Infinity:((dx>0?W-margin:margin)-ax)*d/dx;
@@ -469,12 +477,12 @@ export class Renderer {
         const reach=offscreen?Math.max(0,Math.min(edgeX,edgeY)):Math.min(43*unit,d+14*unit);
         const x=Math.max(margin,Math.min(W-margin,ax+dx/d*reach));
         const y=Math.max(margin,Math.min(H-margin,ay+dy/d*reach));
-        ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));ctx.scale(unit,unit);
+        ctx.save();ctx.translate(x,y);ctx.rotate(this.guideAngle);ctx.scale(unit,unit);
         ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-5,-7);ctx.lineTo(-3,0);ctx.lineTo(-5,7);ctx.closePath();
         ctx.strokeStyle='#16222c';ctx.lineWidth=3;ctx.stroke();
         ctx.fillStyle='#ffe36a';ctx.fill();ctx.restore();
       }
-    }
+    }else this.guideAngle=null;
     // hold progress for me
     const pm = snap.me;
     if (pm && pm.hold && pm.hold.p >= 0) {

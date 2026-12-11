@@ -224,10 +224,12 @@ function skydivingGuide(w,me){
   const d=w.snap.obj.dive,p=d.crew.find(q=>q.id===me.id);
   if(!p||d.cut)return null;
   if(p.deployed)return step('Wait for the rest of the crew to deploy');
-  const grabbed=d.crates.find(c=>p.grabs.includes(c.id));
+  const own=d.tethers.filter(t=>t.pid===p.id);
+  const grabbed=d.crates.find(c=>p.grabs.includes(c.id)&&!own.some(t=>t.crate===c.id));
   if(grabbed)return step('Hold E for four seconds to secure the crate');
+  if(p.grabs.some(Boolean)&&(!d.circle||(!d.secured&&p.grabs.every(Boolean))))
+    return step('Tap Release to free a front paw from the tethered crate');
   if(!d.secured){
-    const own=d.tethers.filter(t=>t.pid===p.id);
     const candidates=d.crates.filter(c=>!own.some(t=>t.crate===c.id)&&(!own.length||!d.tethers.some(t=>t.crate===c.id)));
     const crate=nearest(p,candidates);
     if(crate)return step('Approach a crate and tap Grab',crate,2,'Tap a front paw’s Grab button');

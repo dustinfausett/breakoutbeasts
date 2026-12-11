@@ -1,8 +1,29 @@
 import {Game,TICK} from './game.js';
+import {DIVE_CRATE_HALF_WIDTH,divePawOffset,pairedDiveLinks} from './dive-grips.js';
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const HAND_RANGE=2;
+const gripSlack=.35;
+
+function keepGrip(a,offsetA,b,offsetB,slack,minGap=0){
+  const dx=b.x+offsetB.x-a.x-offsetA.x,dy=b.y+offsetB.y-a.y-offsetA.y;
+  const gap=Math.hypot(dx,dy);
+  if(gap>=minGap&&gap<=slack)return;
+  const weightA=a.deployed?0:1,weightB=b.deployed?0:1,total=weightA+weightB;
+  if(!total)return;
+  const nx=gap?dx/gap:1,ny=gap?dy/gap:0;
+  const shift=(gap-clamp(gap,minGap,slack))/total;
+  a.x=clamp(a.x+nx*shift*weightA,1,23);a.y=clamp(a.y+ny*shift*weightA,1,15);
+  b.x=clamp(b.x-nx*shift*weightB,1,23);b.y=clamp(b.y-ny*shift*weightB,1,15);
+
+  // Share outward motion through the grip and keep tangential motion for pivoting.
+  const separating=((b.vx*weightB-a.vx*weightA)*nx+(b.vy*weightB-a.vy*weightA)*ny);
+  const impulse=(shift>0?Math.max(0,separating):Math.min(0,separating))/total;
+  a.vx+=nx*impulse*weightA;a.vy+=ny*impulse*weightA;
+  b.vx-=nx*impulse*weightB;b.vy-=ny*impulse*weightB;
+}
+
 export const diveDuration=n=>n===1?180:300+75*(n-2);
 
 export class SkydivingGame extends Game {
@@ -23,7 +44,7 @@ export class SkydivingGame extends Game {
   initDiver(p){
     const i=this.order.indexOf(p.id);
     Object.assign(p,{x:4+i%4*4.5,y:12+Math.floor(i/4)*2,vx:0,vy:0,escaped:true,location:'dive',
-      angle:0,spin:0,pads:Array.from({length:4},()=>[0,0]),grabs:[null,null],deployed:false,hold:null});
+      angle:0,spin:0,pads:Array.from({length:4},()=>[0,0]),grabs:[null,null],grabSides:[null,null],deployed:false,hold:null});
     this.limit=Math.max(this.limit,diveDuration(this.activePlayers().length));
   }
 
@@ -47,7 +68,11 @@ export class SkydivingGame extends Game {
     if(msg.op==='grab'&&(msg.hand===0||msg.hand===1)){
       const h=msg.hand,link=this.occupied(id,h);
       if(link){this.links=this.links.filter(l=>l!==link);return;}
-      if(p.grabs[h]){p.grabs[h]=null;p.hold=null;return;}
+      if(p.grabs[h]){
+        if(p.hold?.crate===p.grabs[h]&&p.grabs[1-h]!==p.grabs[h])p.hold=null;
+        p.grabs[h]=null;p.grabSides[h]=null;
+        return;
+      }
       const candidates=[];
       for(const q of this.activePlayers()){
         if(q===p||q.deployed||!q.connected||distance(p,q)>HAND_RANGE)continue;
@@ -60,7 +85,11 @@ export class SkydivingGame extends Game {
       }
       candidates.sort((a,b)=>distance(p,a.q||a.crate)-distance(p,b.q||b.crate));
       const target=candidates[0];
-      if(target?.crate)p.grabs[h]=target.crate.id;
+      if(target?.crate){
+        p.grabs[h]=target.crate.id;
+        const side=p.x-target.crate.x||divePawOffset(p,h).x;
+        p.grabSides[h]=side<0?-1:1;
+      }
       else if(target?.q)this.links.push({a:id,ah:h,b:target.q.id,bh:target.hand});
     }
     if(msg.op==='deploy'){
@@ -101,13 +130,13 @@ export class SkydivingGame extends Game {
     if(crew.length&&crew.every(p=>p.deployed)){this.finish('landed');return;}
     for(const p of crew){
       if(p.deployed||!p.connected)continue;
-      const crate=this.diveCrates.find(c=>p.grabs.includes(c.id)&&distance(p,c)<=2.5);
+      const crate=this.diveCrates.find(c=>p.grabs.includes(c.id)&&!this.tethers.some(t=>t.pid===p.id&&t.crate===c.id));
       if(p.input.e&&crate){
         if(p.hold?.crate!==crate.id)p.hold={kind:'diveTether',crate:crate.id,t:0,need:4};
         p.hold.t+=dt;
         if(p.hold.t+1e-8>=4){
-          if(!this.tethers.some(t=>t.pid===p.id&&t.crate===crate.id))this.tethers.push({pid:p.id,crate:crate.id});
-          p.grabs=p.grabs.map(id=>id===crate.id?null:id);p.hold=null;
+          this.tethers.push({pid:p.id,crate:crate.id});
+          p.hold=null;
         }
       }else p.hold=null;
       const dx=p.pads.reduce((sum,pad)=>sum+pad[0],0),dy=p.pads.reduce((sum,pad)=>sum+pad[1],0);
@@ -125,13 +154,31 @@ export class SkydivingGame extends Game {
       const dx=(b.x-a.x)*amount,dy=(b.y-a.y)*amount;
       a.vx+=dx;a.vy+=dy;b.vx-=dx;b.vy-=dy;
     };
-    for(const l of this.links)pull(this.players.get(l.a),this.players.get(l.b),1.4,9);
     for(const t of this.tethers)pull(this.players.get(t.pid),this.diveCrates.find(c=>c.id===t.crate),3,5);
     for(const crate of this.diveCrates){crate.vx*=Math.exp(-1.5*dt);crate.vy*=Math.exp(-1.5*dt);}
     for(const body of [...crew,...this.diveCrates]){
       if(body.deployed)continue;
       body.x=clamp(body.x+body.vx*dt,1,23);body.y=clamp(body.y+body.vy*dt,1,15);
     }
+    const grips=[];
+    const center={x:0,y:0};
+    for(const [i,link] of this.links.entries()){
+      const a=this.players.get(link.a),b=this.players.get(link.b);
+      const pair=this.links.findIndex(other=>pairedDiveLinks(link,other));
+      // Two grips between the same animals share a pivot. Solving each as a
+      // separate fixed point would stack the bodies when their paws cross.
+      if(pair>i)grips.push([a,center,b,center,1.8,1.2]);
+      if(pair<0)grips.push([a,divePawOffset(a,link.ah),b,divePawOffset(b,link.bh),2*gripSlack]);
+    }
+    for(const p of crew){
+      for(const [hand,id] of p.grabs.entries()){
+        if(id===null)continue;
+        const crate=this.diveCrates.find(c=>c.id===id);
+        grips.push([p,divePawOffset(p,hand),crate,{x:p.grabSides[hand]*DIVE_CRATE_HALF_WIDTH,y:0},gripSlack]);
+      }
+    }
+    // Revisit each joint so correcting one grip does not leave the next paw behind.
+    for(let pass=0;pass<6;pass++)for(const grip of grips)keepGrip(...grip);
   }
 
   objectives(){
@@ -140,7 +187,7 @@ export class SkydivingGame extends Game {
       remaining:Math.max(0,this.limit-this.time),limit:this.limit,cut:this.cut&&{...this.cut},outcome:this.outcome,
       circle:this.circleReady(crew),secured:this.cratesReady(crew),links:this.links.map(l=>({...l})),
       tethers:this.tethers.map(t=>({...t})),crates:this.diveCrates.map(c=>({...c})),
-      crew:crew.map(p=>({id:p.id,name:p.name,animal:p.animal,x:p.x,y:p.y,angle:p.angle,pads:p.pads.map(p=>[...p]),grabs:[...p.grabs],deployed:p.deployed,
+      crew:crew.map(p=>({id:p.id,name:p.name,animal:p.animal,x:p.x,y:p.y,angle:p.angle,pads:p.pads.map(p=>[...p]),grabs:[...p.grabs],grabSides:[...p.grabSides],deployed:p.deployed,
         progress:p.hold?.kind==='diveTether'?p.hold.t/4:0})),
     }};
   }

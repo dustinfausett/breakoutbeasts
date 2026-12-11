@@ -67,3 +67,24 @@ test('a complete single circle is required, each player deploys, and timeout ope
   assert.equal(timeout.outcome,'timeout');assert.equal(timeout.cut.survivor,null);
   assert.deepEqual([1,2,8].map(diveDuration),[180,300,750]);
 });
+
+test('the skydive carries only rescued crates forward and retries the same crates',()=>{
+  const room=new Room({code:'JUMP',solo:true,send:()=>{},options:{staff:false}});
+  const p=room.addPlayer('Pilot').player;
+  room.handle(p.id,{t:'pick',animal:'monkey'});
+  room.handle(p.id,{t:'start',startAt:'airborne'});
+  const flight=room.game;
+  const [saved]=flight.cages;saved.status='saved';
+  flight.cages.push({id:'lost',status:'lost'});
+  flight.outcome='escaped';
+  flight.phase='complete';
+  room.tick();
+  assert.equal(room.results.next,'skydiving');
+  room.handle(p.id,{t:'continue'});
+  assert.deepEqual(room.game.diveCrates.map(c=>c.id),[saved.id]);
+  room.game.finish('timeout');
+  room.tick(4);
+  room.handle(p.id,{t:'replay'});
+  assert.equal(room.game.outcome,null);
+  assert.deepEqual(room.game.diveCrates.map(c=>c.id),[saved.id]);
+});

@@ -33,7 +33,7 @@
         <p class="tagline">Slip out of your enclosure, free your friends and escape the zoo together.</p>
         <div id="title-parade" class="parade" aria-label="Zoo animals"></div>
         <label id="chapter-menu" class="field" hidden>Choose where to start
-          <select id="start-at"><option value="zoo">Zoo — enclosure escape</option><option value="control">Zoo — control house</option><option value="parking">Parking lot — steal a car</option><option value="driving">Parking lot — driving</option><option value="city">City — driving and exploring</option><option value="airport">Airport — security and boarding</option><option value="takeoff">Plane — runway takeoff</option><option value="airborne">Plane — in-flight breakout</option></select>
+          <select id="start-at"><option value="zoo">Zoo — enclosure escape</option><option value="control">Zoo — control house</option><option value="parking">Parking lot — steal a car</option><option value="driving">Parking lot — driving</option><option value="city">City — driving and exploring</option><option value="airport">Airport — security and boarding</option><option value="takeoff">Plane — runway takeoff</option><option value="airborne">Plane — in-flight breakout</option><option value="skydiving">Plane — skydive</option></select>
         </label>
         <label class="field">Your name
           <input id="name" maxlength="14" autocomplete="nickname" placeholder="e.g. Sam">
@@ -77,12 +77,20 @@
         <div id="animal-detail" class="animal-detail" aria-live="polite"></div>
         <div class="row end">
           <button class="btn" data-act="animals-back">Back</button>
+          <button class="btn" data-act="spectate" id="spectate-option" hidden>Spectate</button>
           <button class="btn primary" data-act="animals-go" id="animals-go" disabled>Continue</button>
         </div>
         <p id="animals-msg" class="msg" role="alert"></p>
       </div>
     </section>
 
+    <dialog id="spectate-dialog" class="panel">
+      <form method="dialog">
+        <h2>Spectate this room?</h2>
+        <label class="field">Choose a player <select id="spectate-player"></select></label>
+        <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="watch">Start watching</button></div>
+      </form>
+    </dialog>
     <section id="lobby" class="screen" aria-labelledby="lobby-h">
       <div class="panel wide">
         <div class="bar">
@@ -104,6 +112,19 @@
     </section>
 
     <section id="hud" class="screen hud" aria-label="Game status">
+      <section id="skydive" hidden aria-label="Skydiving">
+        <canvas id="dive-view" width="384" height="256" aria-label="Skydiving view"></canvas>
+        <div id="dive-header"><strong id="dive-timer" aria-label="Time remaining"></strong><span id="dive-task"></span></div>
+        <div id="dive-controls"></div>
+        <button class="btn" id="dive-tether">E</button>
+        <button class="btn" id="dive-deploy">Deploy Parachute</button>
+      </section>
+      <div id="spectator-bar" hidden>
+        <label>Watching <select id="watch-player" aria-label="Player to watch"></select></label>
+        <button class="btn small" data-act="watch-join" id="watch-join" hidden>Join</button>
+        <button class="btn small" data-act="watch-leave">Leave</button>
+        <span id="watch-status" role="status"></span>
+      </div>
       <button id="objectives-toggle" class="objectives-toggle" type="button" aria-expanded="false" aria-controls="objectives">☷ Objectives</button>
       <div id="objectives" class="objectives" hidden>
         <label class="guide-toggle">Guide <input id="guide-toggle" type="checkbox" role="switch"></label>

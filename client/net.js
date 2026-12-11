@@ -108,7 +108,7 @@ export class OnlineLink {
   }
 
   async create(name) { await this.connect(); this.send({ t: 'create', wire:1, name }); }
-  async join(code, name) { await this.connect(); this.send({ t: 'join', wire:1, code, name }); }
+  async join(code, name) { await this.connect(); this.send({ t: 'visit', wire:1, code, name }); }
 
   /** Test hook: simulate a dropped connection. */
   dropForTest() { if (this.ws) this.ws.close(); }

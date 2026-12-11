@@ -1,3 +1,4 @@
+import {mountDive,resetDive,diveInput,drawDive,updateDive} from './skydiving.js';
 import {signInReach,readSign} from './signs.js';
 import {guideFor} from './shared/guide.js';
 import {mountArcadeUI,updateArcadeUI} from './arcade-ui.js';
@@ -60,7 +61,7 @@ function show(id) {
   missionCode.reset();
   for (const s of BASE) $('#' + s).classList.toggle('show', s === id);
   app.screen = id;
-  input.enabled = id === 'hud' && !app.overlay;
+  input.enabled = id === 'hud' && !app.overlay&&!app.watching;
   const first = $('#' + id + ' [autofocus], #' + id + ' .btn.primary:not([disabled]), #' + id + ' .btn');
   if (id !== 'hud' && first) setTimeout(() => first.focus({ preventScroll: true }), 30);
 }
@@ -68,7 +69,7 @@ function overlay(id) {
   missionCode.reset();
   for (const s of ['pause', 'settings', 'help', 'complete', 'conn']) $('#' + s).classList.toggle('show', s === id);
   app.overlay = id;
-  input.enabled = app.screen === 'hud' && !id;
+  input.enabled = app.screen === 'hud' && !id&&!app.watching;
   if (id) { input.releaseAll(); const b = $('#' + id + ' .btn.primary') || $('#' + id + ' .btn'); if (b) setTimeout(() => b.focus({ preventScroll: true }), 30); }
 }
 let overlayReturn = null;
@@ -106,6 +107,7 @@ function applySettings() {
     app.renderer.settings.labels=settings.labels;
     if(app.renderer.world)app.renderer.world.dirtyDecor=true;
   }app.renderer.settings.compactHUD=touchOn;app.renderer.resize();}
+  app.link?.send({t:'viewMode',hard:settings.hard});
   $('#title-hard').checked=settings.hard;$('#join-hard').checked=settings.hard;
 }
 
@@ -146,10 +148,11 @@ function myName(source='#name') {
 function takenAnimals() {
   if (!app.lobby) return {};
   const t = {};
-  for (const p of app.lobby.players) if (p.animal && p.id !== app.myId) t[p.animal] = p.name;
+  for (const p of app.lobby.players) if (p.animal && p.id !== app.myId && (p.connected||!p.spectator)) t[p.animal] = p.name;
   return t;
 }
 function buildAnimals() {
+  $('#spectate-option').hidden=!app.visiting||app.watching;
   const grid = $('#animal-grid');
   grid.innerHTML = '';
   const taken = takenAnimals();
@@ -168,10 +171,10 @@ function buildAnimals() {
     grid.appendChild(b);
   });
   showDetail(app.pickAnimal || ANIMAL_IDS[0]);
-  $('#animals-go').disabled = !app.pickAnimal || !!taken[app.pickAnimal];
+  $('#animals-go').disabled = ((app.watching||app.visiting)&&!app.lobby?.openSeats) || !app.pickAnimal || !!taken[app.pickAnimal];
   document.querySelector('[data-act="animals-back"]').hidden=!!app.airRejoin;
-  $('#animals-go').textContent = app.airRejoin?'Rejoin the flight':app.mode === 'solo' ? 'Start mission' : 'Continue to lobby';
-  $('#animals-sub').textContent = app.airRejoin|| (app.mode === 'solo' ? 'Solo play · Moonleaf Zoo' : `Room ${app.lobby?.code || ''} · each animal can only be picked once`);
+  $('#animals-go').textContent = app.airRejoin?'Rejoin the flight':app.mode === 'solo' ? 'Start mission' : app.lobby?.phase==='playing'?'Join game':'Continue to lobby';
+  $('#animals-sub').textContent = app.airRejoin|| ((app.visiting&&!app.lobby?.openSeats)?'All eight player slots are taken. You can spectate.':null)|| (app.mode === 'solo' ? 'Solo play · Moonleaf Zoo' : `Room ${app.lobby?.code || ''} · each animal can only be picked once`);
 }
 function showDetail(id) {
   const a = ANIMALS[id];
@@ -235,17 +238,57 @@ function renderLobby() {
     (L.checkpoint?' Resuming: '+L.checkpoint+'.':'')+` With ${n} player${n > 1 ? 's' : ''}, the generator needs ${n} fuse${n > 1 ? 's' : ''} and the exit needs ${n} key${n > 1 ? 's' : ''} turned together.`;
 }
 
+function watchOptions(select,selected){
+  const players=app.lobby?.players.filter(p=>p.connected&&p.animal&&!p.spectator)||[];
+  const old=select.value;
+  select.replaceChildren(...players.map(p=>new Option(p.name,p.id)));
+  const preferred=selected||old;
+  if(players.some(p=>p.id===preferred))select.value=preferred;
+}
+
+function watchHUD(){
+  $('#hud').classList.toggle('watching',!!app.watching);
+  $('#spectator-bar').hidden=!app.watching;
+  $('#watch-join').hidden=!app.lobby||!app.lobby.openSeats||app.lobby.phase==='complete';
+  $('#watch-status').textContent=app.lobby?.phase==='lobby'?'Waiting for the host to start':app.lobby?.phase==='complete'?'Round complete':'';
+  watchOptions($('#watch-player'),app.follow);
+}
+
+$('#spectate-dialog').addEventListener('close',()=>{
+  const picker=$('#spectate-dialog'),pid=$('#spectate-player').value;
+  if(picker.returnValue==='watch'&&pid){
+    app.follow=pid;
+    app.link?.send({t:'watch',pid});
+  }
+});
+$('#watch-player').addEventListener('change',e=>{
+  app.follow=e.target.value;
+  app.link?.send({t:'watch',pid:app.follow});
+});
+
 // ---------------- messages ----------------
 function onMessage(msg) {
   switch (msg.t) {
+    case 'watching':
+      app.watching=true;show('hud');input.releaseAll();watchHUD();break;
+    case 'playing':
+      app.watching=false;app.visiting=false;app.renderer.settings.hard=settings.hard;
+      overlay(null);watchHUD();show('lobby');break;
     case 'joined':
       app.myId = msg.you;
+      app.link?.send({t:'viewMode',hard:settings.hard});
       if(app.resumeCode&&app.mode!=='solo'&&!msg.resumed){app.link?.send({t:'checkpoint',code:app.resumeCode});app.resumeCode='';}
       if (msg.resumed) { overlay(app.inGame ? null : app.overlay === 'conn' ? null : app.overlay); caption('Reconnected!', 'good'); }
       break;
     case 'lobby': {
       const prev = app.lobby;
       app.lobby = msg;
+      if(app.watching){
+        if(msg.phase==='lobby'){app.world=null;app.inGame=false;$('#skydive').hidden=true;show('hud');}
+        watchHUD();
+        if(app.screen==='animals')buildAnimals();
+        break;
+      }
       if(app.overlay==='pause')renderPauseMenu();
       if(app.overlay==='complete'&&app.results)onEnd(app.results);
       if (app.screen === 'animals') buildAnimals();
@@ -258,17 +301,20 @@ function onMessage(msg) {
       if (app.mode === 'solo' && msg.phase === 'lobby' && app.screen !== 'animals' && !app.inGame) { show('animals'); buildAnimals(); }
       break;
     }
-    case 'paused': app.groupPaused=!!msg.on;app.paused=!!msg.on;input.releaseAll();releaseVehicleControls();if(msg.on&&app.inGame){overlay('pause');renderPauseMenu();}else if(app.inGame&&app.overlay==='pause'){overlay(null);}break;
+    case 'paused': if(app.watching)break; app.groupPaused=!!msg.on;app.paused=!!msg.on;input.releaseAll();releaseVehicleControls();if(msg.on&&app.inGame){overlay('pause');renderPauseMenu();}else if(app.inGame&&app.overlay==='pause'){overlay(null);}break;
     case 'saved': finishSave(msg);break;
     case 'start': enterGame(msg); break;
     case 'snap': onSnap(msg); break;
-    case 'end': onEnd(msg.results); break;
+    case 'end': if(app.watching){watchHUD();break;} onEnd(msg.results); break;
     case 'notice': if (msg.text !== app.lastNotice) { caption(msg.text); app.lastNotice = msg.text; setTimeout(() => (app.lastNotice = ''), 2000); } if (app.screen === 'lobby') $('#lobby-msg').textContent = ''; break;
     case 'error': onError(msg); break;
   }
 }
 
 function onError(msg) {
+  if(msg.code==='player_slots_full'&&app.watching){
+    show('hud');watchHUD();caption(msg.message,'alert');return;
+  }
   audio.play('error');
   if (['room_full', 'not_found', 'in_progress', 'expired'].includes(msg.code)) {
     if (app.link) { app.link.closedByUser = true; try { app.link.ws?.close(); } catch { /* */ } }
@@ -291,6 +337,10 @@ function connStatus(state, info) {
 
 // ---------------- game ----------------
 function enterGame(msg) {
+  app.skydiving=!!msg.skydiving;
+  $('#hud').classList.toggle('diving',app.skydiving);
+  $('#skydive').hidden=!app.skydiving;
+  if(app.skydiving)resetDive();
   app.guide=null;
   app.readingSign=null;app.signPress=false;app.signConsumes=false;
   $('#sign-notice').hidden=true;
@@ -301,14 +351,15 @@ function enterGame(msg) {
   updateKeyFob(false);
   updateVehiclePanel(null);
   app.world = new ClientWorld(msg.zoo);
-  app.world.myId = app.myId;
+  app.world.myId = app.watching?app.follow:app.myId;
   app.renderer.setWorld(app.world);
   app.results = null; app.paused = false; app.groupPaused=false;app.savedProgress=null;$('#save-result').hidden=true; app.hintShown = false;
   app.inGame = true;
-  app.bot = AUTOPILOT ? new Autopilot(app.myId) : null;
+  app.bot = AUTOPILOT&&!app.watching ? new Autopilot(app.myId) : null;
   buildEmotes();
   overlay(null);
   show('hud');
+  watchHUD();
   $('#captions').innerHTML = '';
   audio.startMusic();
   caption(app.world.zoo.intro);
@@ -329,6 +380,11 @@ function leaveGameView(toLobby) {
 function onSnap(msg) {
   const w = app.world;
   if (!w) return;
+  if(msg.watch){
+    if(w.myId!==msg.watch.id){w.myId=msg.watch.id;w.buffer=[];}
+    if(app.follow!==msg.watch.id){app.follow=msg.watch.id;watchHUD();}
+    app.renderer.settings.hard=msg.watch.hard;
+  }
   const first = !w.snap;
   w.applySnap(msg, performance.now());
   if (first) app.renderer.redrawAll();
@@ -462,17 +518,17 @@ function onEnd(res) {
   app.results = res;
   input.releaseAll();
   const mins = Math.floor(res.time / 60), secs = String(res.time % 60).padStart(2, '0');
-  $('#complete-h').textContent=res.stage==='airborne'?(res.outcome==='escaped'?'The crew jumped clear!':'The flight escape is incomplete'):res.stage==='takeoff'?'Takeoff complete!':res.stage==='city'?(res.flightEscaped?'All animals free — plane escaped!':'Everyone aboard!'):res.stage==='parking'?'Parking lot escaped!':'Zoo escaped!';
-  $('#complete .tagline').textContent=res.stage==='airborne'?(res.outcome==='escaped'?'Your replicas are in the cockpit. Wildwing continues to San Diego while the crew parachutes to safety.':'Some objectives were left unfinished. Retry from the cockpit.'):res.next==='airborne'?'Wildwing is bound for San Diego. Continue to the in-flight breakout.':res.next==='takeoff'?'City chapter complete. Continue to the runway takeoff challenge.':res.flightEscaped?'The rescue crew is airborne. Every animal is free!':res.stage==='parking'?'The crew drove through the exit. Continue into Breakout City.':'You escaped the zoo. The parking lot is next.';
-  const continueButton=document.querySelector('[data-act="continue"]');continueButton.hidden=!['parking','city','takeoff','airborne'].includes(res.next);continueButton.disabled=app.lobby?.hostId!==app.myId;
+  $('#complete-h').textContent=res.stage==='skydiving'?(res.outcome==='landed'?'Everyone landed safely!':'Skydive failed'):res.stage==='airborne'?(res.outcome==='escaped'?'The crew jumped clear!':'The flight escape is incomplete'):res.stage==='takeoff'?'Takeoff complete!':res.stage==='city'?(res.flightEscaped?'All animals free — plane escaped!':'Everyone aboard!'):res.stage==='parking'?'Parking lot escaped!':'Zoo escaped!';
+  $('#complete .tagline').textContent=res.stage==='skydiving'?(res.outcome==='early'?'A chute opened before everyone linked hands.':res.outcome==='timeout'?'Time ran out before every chute opened.':'The crew and crates are safe.'):res.next==='skydiving'?'Continue to the skydive.':res.stage==='airborne'?(res.outcome==='escaped'?'Your replicas are in the cockpit. Wildwing continues to San Diego while the crew parachutes to safety.':'Some objectives were left unfinished. Retry from the cockpit.'):res.next==='airborne'?'Wildwing is bound for San Diego. Continue to the in-flight breakout.':res.next==='takeoff'?'City chapter complete. Continue to the runway takeoff challenge.':res.flightEscaped?'The rescue crew is airborne. Every animal is free!':res.stage==='parking'?'The crew drove through the exit. Continue into Breakout City.':'You escaped the zoo. The parking lot is next.';
+  const continueButton=document.querySelector('[data-act="continue"]');continueButton.hidden=!['parking','city','takeoff','airborne','skydiving'].includes(res.next);continueButton.disabled=app.lobby?.hostId!==app.myId;
   $('#complete-stats').innerHTML = `<p><b>${esc(res.zoo)}</b> · <b>${mins}:${secs}</b></p>
-    ${res.stage==='airborne'?'':res.stage==='city'?`<p>All ${res.districtRescued}/${res.districtTotal} animals rescued. Everyone is aboard the plane.</p>`:res.flightEscaped?`<p>All ${res.districtTotal} zoo, pet-store and Animal Control animals rescued. The whole crew flew away!</p>`:res.stage==='parking'?'<p>Getaway wagon stolen · every animal has a car responsibility.</p>':`<p>Animals freed: <b>${res.rescued}/${res.total}</b>${res.rescued === res.total ? ' — every animal is free! ★' : ''}</p>`}
-    ${res.score?'':`<p>Times caught: <b>${res.captures}</b>${res.captures === 0 ? ' — perfectly sneaky! ★' : ''}</p>`}
+    ${['airborne','skydiving'].includes(res.stage)?'':res.stage==='city'?`<p>All ${res.districtRescued}/${res.districtTotal} animals rescued. Everyone is aboard the plane.</p>`:res.flightEscaped?`<p>All ${res.districtTotal} zoo, pet-store and Animal Control animals rescued. The whole crew flew away!</p>`:res.stage==='parking'?'<p>Getaway wagon stolen · every animal has a car responsibility.</p>':`<p>Animals freed: <b>${res.rescued}/${res.total}</b>${res.rescued === res.total ? ' — every animal is free! ★' : ''}</p>`}
+    ${res.score||res.stage==='skydiving'?'':`<p>Times caught: <b>${res.captures}</b>${res.captures === 0 ? ' — perfectly sneaky! ★' : ''}</p>`}
     ${res.score?renderRoundScore(res.score,portraitURL):`<div class="players">${res.players.map((p) => `<span><img src="${portraitURL(p.animal)}" alt="">${esc(p.name)}${p.active ? '' : ' (left)'}</span>`).join('')}</div>`}`;
   const isHost = app.lobby?.hostId === app.myId;
   const solo = app.mode === 'solo';
   document.querySelector('[data-act="replay"]').hidden = !isHost;
-  document.querySelector('[data-act="replay"]').textContent=res.stage==='airborne'&&res.outcome!=='escaped'?'Retry in-flight breakout':'Play again';
+  document.querySelector('[data-act="replay"]').textContent=res.stage==='skydiving'?'Retry skydive':res.stage==='airborne'&&res.outcome!=='escaped'?'Retry in-flight breakout':'Play again';
   document.querySelector('[data-act="to-lobby"]').hidden = !isHost;
   document.querySelector('[data-act="to-lobby"]').textContent = solo ? 'Choose another animal' : 'Return to lobby';
   $('#complete-msg').textContent = isHost ? '' : 'Waiting for the host to continue, play again, or return to the lobby…';
@@ -481,6 +537,13 @@ function onEnd(res) {
 
 // ---------------- HUD ----------------
 function updateHUD() {
+  const dive=app.world?.snap?.obj.dive;
+  if(dive){
+    updateDive(dive,app.watching?app.follow:app.myId,app.watching);
+    if(!app.watching)$('#objectives-content').innerHTML='<h4>Skydive</h4><p>Secure every crate and link the crew. Deploy your own parachute before time runs out.</p>';
+    return;
+  }
+  if(app.watching)return;
   const w = app.world; if (!w || !w.snap) return;
   const s = w.snap, o = s.obj, me = w.me();
   const ck = (d) => `<span class="mark">${d ? '✓' : '○'}</span>`;
@@ -625,7 +688,9 @@ function frame(now) {
     app.tickAcc += dt;
     while (app.tickAcc >= TICK) { app.tickAcc -= TICK; gameTick(); }
     const local = app.world.localPos(now);
-    app.renderer.draw(now, dt, { local, guide: app.overlay||app.paused?null:app.guide });
+    const dive=app.world.snap?.obj.dive;
+    if(dive)drawDive($('#dive-view'),dive,app.overlay?null:app.guide);
+    else if(!app.skydiving)app.renderer.draw(now, dt, { local, guide: app.overlay||app.paused?null:app.guide });
     app.hudT -= dt;
     if (app.hudT <= 0) { app.hudT = 0.1; updateHUD(); updateGuide(); }
     // footsteps
@@ -636,7 +701,7 @@ function frame(now) {
 }
 
 function updateGuide(){
-  app.guide=settings.guide&&!app.paused&&!app.overlay&&app.world?.snap?guideFor(app.world):null;
+  app.guide=!app.watching&&settings.guide&&!app.paused&&!app.overlay&&app.world?.snap?guideFor(app.world):null;
   const instruction=$('#guide-instruction');
   const text=app.guide?.text||'';
   if(instruction.textContent!==text)instruction.textContent=text;
@@ -661,12 +726,13 @@ function updateSign(w,inp){
 
 function gameTick() {
   const w = app.world;
-  if (!w.snap || app.paused) return;
+  if (!w.snap || app.paused || app.watching) return;
   let inp;
   if (app.bot && w.snap.me && w.zoo.id!=='airborne') inp = app.bot.update(clientView(), TICK);
   else inp = (app.overlay && app.overlay !== 'complete') ? { mx: 0, my: 0, sp: false, e: false } : input.state();
   if (app.overlay === 'complete') inp = { mx: 0, my: 0, sp: false, e: false };
-  if(!app.bot)updateSign(w,inp);
+  if(app.skydiving)inp.e=diveInput(!!app.overlay)||inp.e;
+  else if(!app.bot)updateSign(w,inp);
   if(inp.city)app.link?.send({t:'city',...inp.city});
   if(inp.prison)app.link?.send({t:'prison',...inp.prison});
   if(inp.rescue)app.link?.send({t:'rescue',...inp.rescue});
@@ -711,6 +777,7 @@ async function startOnline(kind, code) {
   const resumeCode=kind==='create'?await readProgressCode():'';if(resumeCode===null)return;app.resumeCode=resumeCode;
   const name = myName(kind==='join'?'#join-name':'#name');
   if (app.link) { try { app.link.close(); } catch { /* */ } }
+  app.visiting=kind==='join';app.watching=false;watchHUD();
   app.mode = 'online'; app.lobby = null; app.pickAnimal = null;app.startAt=kind==='create'?$('#start-at').value:'zoo';
   const link = new OnlineLink(onMessage, connStatus);
   app.link = link;
@@ -736,6 +803,7 @@ async function startSolo() {
 }
 
 function toTitle() {
+  app.watching=false;app.visiting=false;app.skydiving=false;$('#hud').classList.remove('diving');$('#skydive').hidden=true;watchHUD();
   updateArcadeUI(null);updatePrisonUI(null,0);updateDigPicker(null,null);updateLiveMap(null);updateRescueUI(null,null);updateCityUI(null,null,null);updateVehiclePanel(null);updateKeyFob(false);updateControlPanel(null);
   if (app.link) { try { app.link.close(); } catch { /* */ } }
   app.link = null; app.mode = null; app.lobby = null; app.inGame = false; app.world = null;
@@ -762,7 +830,15 @@ function act(name, el) {
     case 'help-close': overlay(overlayReturn === 'pause' ? 'pause' : null); overlayReturn = null; break;
     case 'settings': overlayReturn = app.overlay; syncSettingsUI(); overlay('settings'); break;
     case 'settings-close': overlay(overlayReturn === 'pause' ? 'pause' : null); overlayReturn = null; break;
+    case 'watch-leave': toTitle();break;
+    case 'watch-join': app.pickAnimal=null;show('animals');buildAnimals();break;
+    case 'spectate':
+      watchOptions($('#spectate-player'));
+      $('#spectate-dialog').returnValue='';
+      $('#spectate-dialog').showModal();
+      break;
     case 'animals-back':
+      if(app.watching){show('hud');break;}
       if(app.airRejoin)break;
       if (app.mode === 'solo') { if (app.link) { app.link.close(); app.link = null; } show('title'); }
       else if (app.lobby?.players.find((p) => p.id === app.myId)?.animal) { show('lobby'); renderLobby(); }
@@ -770,6 +846,7 @@ function act(name, el) {
       break;
     case 'animals-go': {
       if (!app.pickAnimal) return;
+      if(app.visiting||app.watching){app.link?.send({t:'pick',animal:app.pickAnimal});break;}
       if(app.airRejoin){app.link?.send({t:'pick',animal:app.pickAnimal});break;}
       if (app.mode === 'solo') {
         if (!app.link) { app.link = new SoloLink(onMessage); app.link.create(myName()); }
@@ -825,7 +902,7 @@ function renderPauseMenu(){
   $('#pause-h').textContent=app.paused?'Group paused':'Menu';
   $('#pause-copy-room').hidden=app.mode==='solo';$('#pause-room-code').textContent=app.mode==='solo'?'Solo game':`Room code: ${app.lobby?.code||''}`;
   $('#pause-note').textContent=app.paused?(host?'The whole group is paused. Save a checkpoint or resume when ready.':'The host paused the whole group. Wait for the host to resume.'):(host?'Choose Pause & Save Group to freeze play for everyone and generate a progress code.':'The game keeps moving while your menu is open. Only the host can pause and save.');
-  $('#pause-save').hidden=!host;$('#pause-resume').disabled=app.groupPaused&&!host;$('#pause-resume').textContent=app.groupPaused&&!host?'Waiting for host':'Resume';$('#quit-btn').textContent=app.mode==='solo'?'Quit to title':'Leave room';
+  $('#pause-save').hidden=!host||app.skydiving;$('#pause-resume').disabled=app.groupPaused&&!host;$('#pause-resume').textContent=app.groupPaused&&!host?'Waiting for host':'Resume';$('#quit-btn').textContent=app.mode==='solo'?'Quit to title':'Leave room';
 }
 function openPause(){if(!app.inGame)return;overlay('pause');releaseVehicleControls();renderPauseMenu();if(app.mode==='solo'){app.paused=true;app.link?.send({t:'pause',on:true});}}
 function closePause(){const host=app.mode==='solo'||app.lobby?.hostId===app.myId;if(app.groupPaused&&!host)return;if(app.paused){app.link?.send({t:'pause',on:false});}else overlay(null);}
@@ -873,6 +950,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ---------------- boot ----------------
 async function boot() {
   try {
+    mountDive(msg=>app.link?.send(msg));
     mountLiveMap();mountRescueUI(msg=>app.link?.send(msg));
     mountCityUI(msg=>app.link?.send(msg));mountPrisonUI(msg=>app.link?.send(msg));mountArcadeUI(msg=>app.link?.send(msg));mountDigPicker(msg=>app.link?.send(msg));
     mountControlPanel(msg=>app.link?.send(msg));

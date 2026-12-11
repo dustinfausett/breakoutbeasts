@@ -872,3 +872,28 @@ Hold **E** to open the rear side door. Walk a cage to the open door to send it
 out automatically. Each cage needs its own parachute to land safely. At the
 door, press **E** again when you're ready to jump. If you jump without a
 parachute, you can choose an available animal and rejoin the same flight.
+
+### Spectating a room
+
+After entering a room code, choose **Spectate** on the animal selection screen,
+then choose a player to watch. The **Watching** menu switches cameras during
+play. **Join** appears beside it when a player slot is available. Spectators
+use separate slots and do not count toward the eight-player crew.
+
+### Wildwing skydive
+
+Continue after a successful in-flight escape to bring the crew and its rescued
+crates into the skydive. Drag the four limb pads to steer. The two upper
+**Grab** buttons latch or release the front paws. Grab a crate, then hold
+**E** for four seconds to secure a tether to your harness. Every crate and
+every animal needs at least one tether.
+
+In multiplayer, grab other players’ paws to form a single circle before
+deploying. Every player deploys their own chute using **Deploy Parachute**.
+The countdown is three minutes solo, five minutes for two players, and gains
+75 seconds for each additional player. Early deployment before the crew links
+hands or expiration of the countdown ends the attempt. The host can retry the
+skydive with the same crates.
+
+Skydiving uses original code-drawn pixel art with separate articulated limbs
+for each of the ten animal species.

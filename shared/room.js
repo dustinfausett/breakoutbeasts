@@ -1,3 +1,4 @@
+import {SkydivingGame} from './skydiving-game.js';
 import {AirborneGame} from './airborne-game.js';
 import {restartPart} from './team-capture.js';
 import {transferUniforms} from './uniforms.js';
@@ -21,6 +22,8 @@ export const GRACE_PLAY = 45;    // seconds before the team automatically contin
 export const EMOTES = ['Over here!', 'Help me!', 'Wait!', 'Go go go!', 'Keeper nearby!', 'Thanks!'];
 
 function nextStage(game){
+  if(game?.skydiving)return null;
+  if(game?.zooId==='airborne')return game.outcome==='escaped'?'skydiving':null;
   if(game?.flightChapter)return game.rescue.flight.phase==='departed'?'airborne':null;
   return {moonleaf:'parking',parking:'city',city:'takeoff'}[game?.zooId]||null;
 }
@@ -64,14 +67,19 @@ export class Room {
   broadcast(msg) { for (const p of this.players.values()) this.send(p.id, msg); }
   notice(text) { this.broadcast({ t: 'notice', text }); }
 
-  addPlayer(name) {
-    if(this.players.size>=this.maxPlayers&&this.phase!=='lobby'){const vacant=[...this.players.values()].find(p=>!p.connected);if(vacant)this.leave(vacant.id);}
-    if (this.players.size >= this.maxPlayers) return { error: 'room_full', message: `This room is full (${this.maxPlayers}/${this.maxPlayers} players).` };
+  roster(){return [...this.players.values()].filter(p=>!p.observer);}
+
+  openSeats(){return Math.max(0,this.maxPlayers-this.roster().filter(p=>p.connected||!p.spectator).length);}
+
+  addPlayer(name,observer=false) {
+    if(observer&&(this.solo||this.players.size-this.roster().length>=8))return {error:'room_full',message:'No spectator slots are available.'};
+    if(!observer&&this.roster().length>=this.maxPlayers&&this.phase!=='lobby'){const vacant=this.roster().find(p=>!p.connected);if(vacant)this.leave(vacant.id);}
+    if (!observer&&this.roster().length >= this.maxPlayers) return { error: 'room_full', message: `This room is full (${this.maxPlayers}/${this.maxPlayers} players).` };
 
     const id = 'p' + (this.pid++);
-    const p = { id, name: cleanName(name, 'Player ' + (this.players.size + 1)), animal: null, ready: false, connected: true, token: makeToken(this.rng), joinedAt: this.pid, dcAt: 0, spectator: false };
+    const p = { id, name: cleanName(name, 'Player ' + (this.players.size + 1)), animal: null, ready: false, connected: true, token: makeToken(this.rng), joinedAt: this.pid, dcAt: 0, spectator: false, observer, watching:false, follow:null, hard:false };
     this.players.set(id, p);
-    if (!this.hostId) this.hostId = id;
+    if (!this.hostId&&!observer) this.hostId = id;
     this.emptySince = null;
     this.sendFn(id, { t: 'joined', code: this.code, you: id, token: p.token, solo: this.solo });
     this.broadcastLobby();
@@ -83,14 +91,15 @@ export class Room {
     if (!p) return { error: 'expired', message: 'Your spot in this room has expired.' };
     p.connected = true; p.dcAt = 0;
     this.emptySince = null;
-    if (this.game){if(this.game.players.get(p.id)&&!this.game.players.get(p.id).active)joinLiveGame(this.game,p);this.game.setConnected(p.id,true);p.spectator=false;}
+    if (this.game&&!p.observer){if(this.game.players.get(p.id)&&!this.game.players.get(p.id).active)joinLiveGame(this.game,p);this.game.setConnected(p.id,true);p.spectator=false;}
     this.sent.delete(p.id);
     this.sendFn(p.id, { t: 'joined', code: this.code, you: p.id, token: p.token, solo: this.solo, resumed: true });
-    if (!this.hostId || !this.players.get(this.hostId)?.connected) this._migrateHost(p.id);
+    if (!p.observer&&(!this.hostId || !this.players.get(this.hostId)?.connected)) this._migrateHost(p.id);
     this.broadcastLobby();
-    if (this.game?.players.has(p.id) && this.phase !== 'lobby') this._sendStart(p.id);
+    if ((this.game?.players.has(p.id)||p.watching) && this.phase !== 'lobby') this._sendStart(p.id);
     if (this.phase === 'complete' && this.results) this.send(p.id, { t: 'end', results: this.results });
-    this.notice(`${p.name} reconnected.`);
+    if(p.observer&&p.watching&&this.game)this.sendSnapshot(p,this.game.snapshot());
+    if(!p.observer)this.notice(`${p.name} reconnected.`);
     return { player: p };
   }
 
@@ -101,7 +110,7 @@ export class Room {
     if (this.game) this.game.setConnected(pid, false);
     if (this.hostId === pid) this._migrateHost();
     this.broadcastLobby();
-    this.notice(`${p.name} lost connection. Waiting for them to come back…`);
+    if(!p.observer)this.notice(`${p.name} lost connection. Waiting for them to come back…`);
     this._checkEmpty();
   }
 
@@ -113,7 +122,7 @@ export class Room {
     if (this.game && this.game.players.get(pid)?.active) this.game.removePlayer(pid);
     if (this.hostId === pid) this._migrateHost();
     this.broadcastLobby();
-    this.notice(`${p.name} left the room.`);
+    if(!p.observer)this.notice(`${p.name} left the room.`);
     this._checkEmpty();
   }
 
@@ -123,16 +132,16 @@ export class Room {
 
   _migrateHost(prefer) {
     const old = this.hostId;
-    const cands = [...this.players.values()].filter((p) => p.connected).sort((a, b) => a.joinedAt - b.joinedAt);
+    const cands = this.roster().filter((p) => p.connected).sort((a, b) => a.joinedAt - b.joinedAt);
     const next = prefer ? this.players.get(prefer) : cands[0];
-    this.hostId = next ? next.id : (this.players.size ? [...this.players.keys()][0] : null);
+    this.hostId = next ? next.id : (this.roster()[0]?.id||null);
     if (this.hostId && this.hostId !== old && next) this.notice(`${next.name} is now the host.`);
   }
 
   lobbyState() {
     return {
-      t: 'lobby', code: this.code, hostId: this.hostId, phase: this.phase, solo: this.solo, max: this.maxPlayers, zoo: this.zooId, paused:this.paused,checkpoint:this.loadedCheckpoint?checkpointSummary(this.loadedCheckpoint):null,
-      players: [...this.players.values()].sort((a, b) => a.joinedAt - b.joinedAt).map((p) => ({ id: p.id, name: p.name, animal: p.animal, ready: p.ready, connected: p.connected, host: p.id === this.hostId, spectator: p.spectator })),
+      t: 'lobby', code: this.code, hostId: this.hostId, phase: this.phase, solo: this.solo, max: this.maxPlayers, openSeats:this.openSeats(), zoo: this.zooId, paused:this.paused,checkpoint:this.loadedCheckpoint?checkpointSummary(this.loadedCheckpoint):null,
+      players: this.roster().sort((a, b) => a.joinedAt - b.joinedAt).map((p) => ({ id: p.id, name: p.name, animal: p.animal, ready: p.ready, connected: p.connected, host: p.id === this.hostId, spectator: p.spectator })),
     };
   }
   broadcastLobby() { this.broadcast(this.lobbyState()); }
@@ -142,8 +151,23 @@ export class Room {
   handle(pid, msg) {
     const p = this.players.get(pid);
     if (!p || !msg || typeof msg.t !== 'string') return;
+    if(p.observer&&!['pick','watch','leave','ping','viewMode'].includes(msg.t))return;
     if(this.paused&&['in','arcade','prison','testComplete','dig','city','vehicle','rescue','panel','continueWithout','chat','emote'].includes(msg.t))return;
     switch (msg.t) {
+      case 'viewMode':p.hard=msg.hard===true;break;
+      case 'watch': {
+        if(!p.observer)return;
+        const target=this.players.get(msg.pid);
+        if(!target?.connected||target.observer||!target.animal)return;
+        const first=!p.watching;
+        p.watching=true;p.follow=target.id;
+        if(first){
+          this.send(pid,{t:'watching'});
+          if(this.game)this._sendStart(pid);
+        }
+        if(this.game)this.sendSnapshot(p,this.game.snapshot());
+        break;
+      }
       case 'restartPart':restartPart(this,pid);break;
       case 'name': p.name = cleanName(msg.name, p.name); this.broadcastLobby(); break;
       case 'pick': {
@@ -151,7 +175,17 @@ export class Room {
         const rejoining=this.phase==='playing'&&this.game?.zooId==='airborne'&&this.game.players.get(pid)?.airStatus==='dead';
         if(this.phase!=='lobby'&&this.game?.players.get(pid)?.active&&!rejoining)return;
         if (a !== null && !ANIMAL_IDS.includes(a)) return this.error(pid, 'bad_animal', 'Unknown animal.');
-        if (a && [...this.players.values()].some((q) => q.id !== pid && q.animal === a)) return this.error(pid, 'animal_taken', `${ANIMALS[a].name} is already taken by a teammate. Pick another animal.`);
+        if (a && [...this.players.values()].some((q) => q.id !== pid && q.animal === a && !(p.observer&&!q.connected&&q.spectator))) return this.error(pid, 'animal_taken', `${ANIMALS[a].name} is already taken by a teammate. Pick another animal.`);
+        if(p.observer){
+          if(!a)return;
+          if(!this.openSeats())return this.error(pid,'player_slots_full','That slot was taken. You can keep watching.');
+          const roster=this.roster(),retired=roster.find(q=>!q.connected&&q.spectator&&q.animal===a)||
+            (roster.length>=this.maxPlayers?roster.find(q=>!q.connected&&q.spectator):null);
+          if(retired)this.leave(retired.id);
+          p.observer=false;p.watching=false;p.follow=null;
+          if(!this.hostId)this.hostId=pid;
+          this.send(pid,{t:'playing'});
+        }
         if(rejoining){
           if(a&&this.game.rejoinAirborne(pid,a)){
             p.animal=a;
@@ -173,20 +207,21 @@ export class Room {
         try{this.loadedCheckpoint=msg.code?decodeCheckpoint(msg.code):null;this.broadcastLobby();}catch(e){this.error(pid,'bad_checkpoint',e.message);}break;
       }
       case 'save': {
+        if(this.game?.skydiving)return this.error(pid,'save_unavailable','Finish the skydive before saving.');
         if(pid!==this.hostId)return this.error(pid,'not_host','Only the host can pause and save the group.');if(this.phase!=='playing')return;
         this.setPaused(true);try{const data=captureCheckpoint(this.game,pid);this.send(pid,{t:'saved',code:encodeCheckpoint(data),summary:checkpointSummary(data)});}catch(e){this.error(pid,'save_failed',e.message);}break;
       }
       case 'start': {
         if (pid !== this.hostId) return this.error(pid, 'not_host', 'Only the host can start the mission.');
         if (this.phase !== 'lobby') return;
-        const list = [...this.players.values()];
+        const list = this.roster();
         const missing = list.filter((q) => !q.animal);
         if (missing.length) return this.error(pid, 'not_ready', `Waiting for ${missing.map((q) => q.name).join(', ')} to choose an animal.`);
         const notReady = list.filter((q) => q.id !== this.hostId && !q.ready);
         if (notReady.length) return this.error(pid, 'not_ready', `Waiting for ${notReady.map((q) => q.name).join(', ')} to be ready.`);
         const offline = list.filter((q) => !q.connected);
         if (offline.length) return this.error(pid, 'not_ready', `Waiting for ${offline.map((q) => q.name).join(', ')} to reconnect.`);
-        this.startMission(this.loadedCheckpoint?.stage||(['zoo','control','parking','driving','city','airport','takeoff','airborne'].includes(msg.startAt)?msg.startAt:'zoo'),this.loadedCheckpoint);
+        this.startMission(this.loadedCheckpoint?.stage||(['zoo','control','parking','driving','city','airport','takeoff','airborne','skydiving'].includes(msg.startAt)?msg.startAt:'zoo'),this.loadedCheckpoint);
         break;
       }
       case 'continue': {
@@ -198,6 +233,7 @@ export class Room {
         if(remaining.some(p=>!p.connected))return this.error(pid,'waiting','Wait for your teammates to reconnect before continuing.');
         this.startMission(next);break;
       }
+      case 'dive': if(this.phase==='playing'&&!this.paused)this.game?.diveAction?.(pid,msg);break;
       case 'uniform': this.game?.uniformAction?.(pid,msg);break;
       case 'arcade': if(this.phase==='playing')this.game?.arcadeAction?.(pid,msg);break;
       case 'prison': if(this.phase==='playing')this.game?.prisonAction?.(pid,msg);break;
@@ -251,7 +287,8 @@ export class Room {
       case 'replay':
         if (pid !== this.hostId) return this.error(pid, 'not_host', 'Only the host can restart the mission.');
         if (this.phase === 'lobby') return;
-        if(this.game?.zooId==='airborne')this.startMission('airborne',this.restartCheckpoint);
+        if(this.game?.skydiving)this.startMission('skydiving');
+        else if(this.game?.zooId==='airborne')this.startMission('airborne',this.restartCheckpoint);
         else this.startMission(this.game?.flightChapter?'takeoff':['parking','city'].includes(this.game?.zooId)?this.game.zooId:'zoo');
         break;
       case 'toLobby':
@@ -286,7 +323,7 @@ export class Room {
     for (const p of this.players.values()) { p.spectator = false; }
     const list = [...this.players.values()].filter((p) => p.animal && p.connected && (!eligible||eligible.has(p.id))).sort((a, b) => a.joinedAt - b.joinedAt);
     const seed = Math.floor(this.rng() * 1e9);
-    this.game = new (stage==='airborne'?AirborneGame:['city','takeoff'].includes(stage)?CityGame:stage==='parking'?ParkingGame:Game)({previousCarSlot:this.lastCarSlot,carColor:stage==='city'?carColor:null,zooId: this.zooId, players: list.map((p) => ({ id: p.id, name: p.name, animal: p.animal })), seed, options: this.options });
+    this.game = new (stage==='skydiving'?SkydivingGame:stage==='airborne'?AirborneGame:['city','takeoff'].includes(stage)?CityGame:stage==='parking'?ParkingGame:Game)({diveCrates:stage==='skydiving'?(previous?.sourceCrates||previous?.cages?.filter(c=>c.status==='saved').map(({id,animal})=>({id,animal}))):undefined,previousCarSlot:this.lastCarSlot,carColor:stage==='city'?carColor:null,zooId: this.zooId, players: list.map((p) => ({ id: p.id, name: p.name, animal: p.animal })), seed, options: this.options });
     if(continuing){transferUniforms(previous,this.game);for(const p of this.game.activePlayers())p.money=previous.players.get(p.id)?.money||0;}
     if(stage==='airborne'&&continuing)for(const p of this.game.activePlayers()){
       const old=previous.players.get(p.id);
@@ -306,7 +343,7 @@ export class Room {
     this.game.scoreLog.practice=checkpoint!=='zoo'&&!continuing&&!saved||!!(continuing&&previous?.scoreLog.practice);
     if(saved)applyCheckpoint(this.game,saved);
     this.loadedCheckpoint=null;
-    this.restartCheckpoint=captureCheckpoint(this.game,this.hostId);this.partRestarts=new Map();this.capturePart=null;
+    this.restartCheckpoint=this.game.skydiving?null:captureCheckpoint(this.game,this.hostId);this.partRestarts=new Map();this.capturePart=null;
     for (const p of this.players.values()) if (!list.includes(p)) p.spectator = true;
     if(stage==='parking')this.lastCarSlot=this.game.vehicle.slot;
     this.phase = 'playing';
@@ -320,8 +357,9 @@ export class Room {
   }
 
   _sendStart(pid) {
-    if(!this.players.get(pid)?.animal)return; // Keep pending live joins on animal selection.
-    this.send(pid, { t: 'start', zoo: this.game.zooId, solo: this.solo, team: this.game.order.length });
+    const p=this.players.get(pid);
+    if(!p?.animal&&!p?.watching)return; // Keep pending live joins on animal selection.
+    this.send(pid, { t: 'start', skydiving:!!this.game.skydiving, zoo: this.game.zooId, solo: this.solo, team: this.game.order.length });
     this.send(pid,{t:'paused',on:this.paused,hostId:this.hostId});
     this.sent.delete(pid);
   }
@@ -335,18 +373,38 @@ export class Room {
     this.broadcastLobby();
   }
 
+  sendSnapshot(p,snap,events=[],waiting=[]){
+    const versions=this.sent.get(p.id)||{tv:-1,dv:-1};
+    const msg={t:'snap',...snap,waiting};
+    if(p.observer){
+      const eligible=this.roster().filter(q=>q.connected&&this.game.players.get(q.id)?.active);
+      const target=eligible.find(q=>q.id===p.follow)||eligible[0];
+      p.follow=target?.id||null;
+      msg.watch={id:p.follow,hard:!!target?.hard};
+      msg.me=null;
+      msg.ev=events.filter(e=>!['msg','chat','airDeath'].includes(e.k));
+    }else{
+      msg.me=this.game.personal(p.id);
+      msg.ev=events.filter(e=>e.k!=='msg'||e.pid===p.id);
+    }
+    if(versions.tv!==this.game.tileVersion){msg.tm=[...this.game.tileMods.entries()];msg.tv=this.game.tileVersion;}
+    if(versions.dv!==this.game.defsVersion){msg.defs=this.game.defs();msg.dv=this.game.defsVersion;}
+    this.sent.set(p.id,{tv:this.game.tileVersion,dv:this.game.defsVersion});
+    this.sendFn(p.id,msg);
+  }
+
   /** Advance one tick: grace timers, simulation, snapshots. */
   tick(dt = TICK) {
     // grace timers
     for (const p of [...this.players.values()]) {
-      if (p.connected||this.paused) continue;
+      if (p.connected||(this.paused&&!p.observer)) continue;
       p.dcAt += dt;
       const limit = this.phase === 'playing' ? GRACE_PLAY : GRACE_LOBBY;
       if (p.dcAt >= limit) {
         if (this.phase === 'playing' && this.game?.players.get(p.id)?.active) {
           this._dropFromMission(p);
           p.dcAt = -1e9; // keep slot as spectator until they come back or room ends
-        } else if (this.phase !== 'playing') {
+        } else if (p.observer||this.phase !== 'playing') {
           this.players.delete(p.id);
           if (this.hostId === p.id) this._migrateHost();
           this.broadcastLobby();
@@ -369,18 +427,10 @@ export class Room {
     const snap = this.game.snapshot();
     const waiting = [...this.players.values()].filter((p) => !p.connected && this.game.players.get(p.id)?.active)
       .map((p) => ({ id: p.id, name: p.name, left: Math.max(0, Math.ceil(GRACE_PLAY - p.dcAt)) }));
-    for (const p of this.players.values()) {
-      if (!p.connected) continue;
-      const s = this.sent.get(p.id) || { tv: -1, dv: -1 };
-      const msg = { t: 'snap', ...snap, me: this.game.personal(p.id), ev: events.filter((e) => e.k !== 'msg' || e.pid === p.id), waiting };
-      if (s.tv !== this.game.tileVersion) { msg.tm = [...this.game.tileMods.entries()]; msg.tv = this.game.tileVersion; }
-      if (s.dv !== this.game.defsVersion) { msg.defs = this.game.defs(); msg.dv = this.game.defsVersion; }
-      this.sent.set(p.id, { tv: this.game.tileVersion, dv: this.game.defsVersion });
-      this.sendFn(p.id, msg);
-    }
+    for(const p of this.players.values())if(p.connected&&(!p.observer||p.watching))this.sendSnapshot(p,snap,events,waiting);
     if (this.game.phase === 'complete') {
       this.phase = 'complete';
-      this.results = {...this.game.results(),stage:this.game.flightChapter?'takeoff':this.game.zooId==='moonleaf'?'zoo':this.game.zooId,next:nextStage(this.game)};
+      this.results = {...this.game.results(),stage:this.game.skydiving?'skydiving':this.game.flightChapter?'takeoff':this.game.zooId==='moonleaf'?'zoo':this.game.zooId,next:nextStage(this.game)};
       this.broadcast({ t: 'end', results: this.results });
       this.broadcastLobby();
     }

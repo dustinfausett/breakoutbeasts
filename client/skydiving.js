@@ -92,10 +92,43 @@ function animal(ctx,p,x,y,angle){
   ctx.restore();
 }
 
-function groundView(ctx,image,w,h,zoom=1){
-  const cover=Math.max(w/image.width,h/image.height)*zoom;
+function groundView(ctx,image,w,h){
+  const cover=Math.max(w/image.width,h/image.height);
   const sw=w/cover,sh=h/cover;
   ctx.drawImage(image,(image.width-sw)/2,(image.height-sh)/2,sw,sh,0,0,w,h);
+  ctx.fillStyle='rgba(255,255,255,.5)';
+  ctx.fillRect(0,0,w,h);
+}
+
+let cloudSprite;
+function drawCloud(ctx,elapsed,width,scale,originY){
+  const sinceFirstCloud=elapsed-9;
+  if(sinceFirstCloud<0)return;
+  const pass=Math.floor(sinceFirstCloud/17);
+  const fraction=(sinceFirstCloud%17)/5;
+  if(fraction>=1)return;
+  if(!cloudSprite){
+    cloudSprite=document.createElement('canvas');
+    cloudSprite.width=64;cloudSprite.height=28;
+    const art=cloudSprite.getContext('2d');
+    const puff=(x,y,rx,ry,color)=>{
+      art.fillStyle=color;art.beginPath();art.ellipse(x,y,rx,ry,0,0,2*Math.PI);art.fill();
+    };
+    puff(32,19,30,8,'#cbdce8');
+    puff(16,16,13,8,'#e7f1f6');
+    puff(46,16,16,8,'#e7f1f6');
+    puff(31,12,17,11,'#f7fbff');
+    puff(14,14,10,6,'#f7fbff');
+    puff(48,13,11,6,'#f7fbff');
+    puff(29,9,12,6,'#fff');
+  }
+  const size=scale*10;
+  const travel=pass%2?1-fraction:fraction;
+  const x=(width+size)*travel-size;
+  const y=originY+scale*([12,7,10,4][pass%4]-2);
+  ctx.globalAlpha=.94;
+  ctx.drawImage(cloudSprite,x,y,size,size*28/64);
+  ctx.globalAlpha=1;
 }
 
 function canopy(ctx,x,y){
@@ -121,13 +154,13 @@ export function drawDive(canvas,dive,guide,reducedMotion=false){
     block(ctx,0,0,width,height,'#315766');
     return;
   }
-  const now=performance.now(),progress=1-dive.remaining/dive.limit,fall=dive.cut?.elapsed??0;
-  if(!visual||visual.cutting!==!!dive.cut||progress+.01<visual.progress){
-    visual={time:now,progress,fall,cutting:!!dive.cut,angles:new Map()};
+  const now=performance.now(),elapsed=dive.limit-dive.remaining,fall=dive.cut?.elapsed??0;
+  if(!visual||visual.cutting!==!!dive.cut||elapsed+1<visual.elapsed){
+    visual={time:now,elapsed,fall,cutting:!!dive.cut,angles:new Map()};
   }
   const frameTime=Math.max(0,now-visual.time);
   const blend=1-Math.exp(-frameTime/90);
-  visual.progress+=(progress-visual.progress)*blend;
+  visual.elapsed+=(elapsed-visual.elapsed)*blend;
   visual.fall+=(fall-visual.fall)*blend;
   visual.time=now;
   if(dive.cut){
@@ -147,8 +180,7 @@ export function drawDive(canvas,dive,guide,reducedMotion=false){
     }
     return;
   }
-  const zoom=reducedMotion?1:1+1.6*(Math.exp(visual.progress)-1)/(Math.E-1);
-  groundView(ctx,IMAGES['skydive-ground'],width,height,zoom);
+  groundView(ctx,IMAGES['skydive-ground'],width,height);
   const scale=Math.min(width/24,height/16),ox=(width-scale*24)/2,oy=(height-scale*16)/2;
   const x=p=>ox+p.x*scale,y=p=>oy+p.y*scale;
   const crew=new Map(dive.crew.map(p=>[p.id,p])),crates=new Map(dive.crates.map(c=>[c.id,c]));
@@ -177,6 +209,9 @@ export function drawDive(canvas,dive,guide,reducedMotion=false){
   for(const p of dive.crew){
     if(p.deployed)canopy(ctx,x(p),y(p));
     animal(ctx,p,x(p),y(p),visual.angles.get(p.id));
+  }
+  if(!reducedMotion)drawCloud(ctx,visual.elapsed,width,scale,oy);
+  for(const p of dive.crew){
     if(p.progress){ctx.strokeStyle='#fff4a2';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(p),y(p),18,-Math.PI/2,-Math.PI/2+p.progress*Math.PI*2);ctx.stroke();ctx.lineWidth=1;}
   }
   if(guide?.target&&guide.origin){

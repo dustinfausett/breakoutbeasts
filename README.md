@@ -897,5 +897,8 @@ skydive with the same crates.
 
 Skydiving uses generated pixel-art landscapes and sprites for all ten animal
 species. Each overhead sprite has independently articulated limbs.
+The freefall landscape stays still under a light white wash. Pixel-art clouds
+occasionally drift in front of the animals, with cloud motion disabled when
+Reduced Motion is enabled.
 For a spin in place, move both front limb pads in one horizontal direction
 and both hind limb pads in the other. Center the pads to let the spin settle.

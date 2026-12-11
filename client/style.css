@@ -364,12 +364,28 @@ body.touch-swapped #touch{scale:-1 1;--edge-right:max(12px,env(safe-area-inset-l
 #hud.watching #skydive:not([hidden]){display:block!important}
 #hud.diving.watching #dive-header{top:62px}
 @media(pointer:coarse),(max-width:650px){
-  #dive-controls{inset:48px 8px 64px;display:block;pointer-events:none}
-  .limb-control{position:absolute}
-  .limb-control:nth-child(1){top:0;left:0}
-  .limb-control:nth-child(2){top:0;right:0}
-  .limb-control:nth-child(3){bottom:0;left:0}
-  .limb-control:nth-child(4){bottom:0;right:0}
+  #dive-controls{
+    --dive-pad-size:clamp(72px,min(22vw,23dvh),94px);
+    top:max(50%,calc(max(8px,env(safe-area-inset-top)) + var(--dive-pad-size) + 78px));
+    bottom:auto;
+    left:max(8px,env(safe-area-inset-left));
+    right:max(8px,env(safe-area-inset-right));
+    transform:translateY(-50%);
+    grid-template-columns:repeat(2,var(--dive-pad-size));
+    justify-content:space-between;
+    gap:5px 0;
+    pointer-events:none;
+  }
+  .limb-control{position:relative}
+  .limb-pad{width:var(--dive-pad-size);height:var(--dive-pad-size)}
+  .limb-pad::before{inset:0;display:grid;place-items:center}
+  .dive-grab{
+    position:absolute;
+    bottom:calc(100% + 5px);
+    min-width:62px;
+    min-height:34px;
+    font-size:14px;
+  }
   #dive-tether{right:8px;bottom:12px}
 }
 

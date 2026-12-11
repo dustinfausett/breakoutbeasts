@@ -23,7 +23,7 @@ export class SkydivingGame extends Game {
   initDiver(p){
     const i=this.order.indexOf(p.id);
     Object.assign(p,{x:4+i%4*4.5,y:12+Math.floor(i/4)*2,vx:0,vy:0,escaped:true,location:'dive',
-      pads:Array.from({length:4},()=>[0,0]),grabs:[null,null],deployed:false,hold:null});
+      angle:0,spin:0,pads:Array.from({length:4},()=>[0,0]),grabs:[null,null],deployed:false,hold:null});
     this.limit=Math.max(this.limit,diveDuration(this.activePlayers().length));
   }
 
@@ -113,6 +113,10 @@ export class SkydivingGame extends Game {
       const dx=p.pads.reduce((sum,pad)=>sum+pad[0],0),dy=p.pads.reduce((sum,pad)=>sum+pad[1],0);
       p.vx=(p.vx+dx*dt*5)*Math.exp(-2.2*dt);
       p.vy=(p.vy+dy*dt*5)*Math.exp(-2.2*dt);
+      // The four pads act at the corners of the body. Matched inputs steer without adding spin.
+      const torque=p.pads.reduce((sum,[x,y],i)=>sum+(i%2?y:-y)+(i<2?x:-x),0)/4;
+      p.spin+=(torque*3.6-p.spin)*(1-Math.exp(-5*dt));
+      p.angle=(p.angle+p.spin*dt)%(2*Math.PI);
     }
     const pull=(a,b,length,strength)=>{
       const d=distance(a,b);
@@ -136,7 +140,7 @@ export class SkydivingGame extends Game {
       remaining:Math.max(0,this.limit-this.time),limit:this.limit,cut:this.cut&&{...this.cut},outcome:this.outcome,
       circle:this.circleReady(crew),secured:this.cratesReady(crew),links:this.links.map(l=>({...l})),
       tethers:this.tethers.map(t=>({...t})),crates:this.diveCrates.map(c=>({...c})),
-      crew:crew.map(p=>({id:p.id,name:p.name,animal:p.animal,x:p.x,y:p.y,pads:p.pads.map(p=>[...p]),grabs:[...p.grabs],deployed:p.deployed,
+      crew:crew.map(p=>({id:p.id,name:p.name,animal:p.animal,x:p.x,y:p.y,angle:p.angle,pads:p.pads.map(p=>[...p]),grabs:[...p.grabs],deployed:p.deployed,
         progress:p.hold?.kind==='diveTether'?p.hold.t/4:0})),
     }};
   }

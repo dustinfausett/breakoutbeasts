@@ -15,7 +15,7 @@ import { mountVehiclePanel, updateVehiclePanel, updateKeyFob, releaseVehicleCont
 // Breakout Beasts! client controller: menus, lobby, HUD, game loop, audio and captions.
 
 import { mountControlPanel, updateControlPanel, addPanelChat } from './control-panel.js';
-import { IMAGES, loadImages } from './assets.js';
+import { IMAGES, loadImages, loadSkydivingArt } from './assets.js';
 import { ANIMALS, ANIMAL_IDS } from './shared/animals.js';
 import { getZoo } from './shared/zoos/index.js';
 import { PF, TICK } from './shared/game.js';
@@ -341,6 +341,9 @@ function enterGame(msg) {
   $('#hud').classList.toggle('diving',app.skydiving);
   $('#skydive').hidden=!app.skydiving;
   if(app.skydiving)resetDive();
+  if(msg.zoo==='airborne')loadSkydivingArt().catch(()=>{
+    if(app.skydiving)caption('Could not load the skydive artwork.','alert');
+  });
   app.guide=null;
   app.readingSign=null;app.signPress=false;app.signConsumes=false;
   $('#sign-notice').hidden=true;
@@ -689,7 +692,7 @@ function frame(now) {
     while (app.tickAcc >= TICK) { app.tickAcc -= TICK; gameTick(); }
     const local = app.world.localPos(now);
     const dive=app.world.snap?.obj.dive;
-    if(dive)drawDive($('#dive-view'),dive,app.overlay?null:app.guide);
+    if(dive)drawDive($('#dive-view'),dive,app.overlay?null:app.guide,settings.motion);
     else if(!app.skydiving)app.renderer.draw(now, dt, { local, guide: app.overlay||app.paused?null:app.guide });
     app.hudT -= dt;
     if (app.hudT <= 0) { app.hudT = 0.1; updateHUD(); updateGuide(); }

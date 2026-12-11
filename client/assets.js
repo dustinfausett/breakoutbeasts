@@ -10,6 +10,16 @@ export async function loadImages(){
   document.documentElement.style.setProperty(`--${name}-art`,`url("${image.src}")`);
  }));
 }
+let skydivingArt;
+export function loadSkydivingArt(){
+ const names=['skydive-ground','skydive-landing','skydive-bodies','skydive-side'];
+ skydivingArt??=Promise.all(names.map(async name=>{
+  const image=new Image();image.src=window.__BB_ASSETS__?.[name]||`assets/${name}.png`;
+  await image.decode();IMAGES[name]=image;
+ })).catch(error=>{skydivingArt=null;throw error;});
+ return skydivingArt;
+}
+
 export function atlasDraw(ctx,image,index,cols,rows,x,y,w,h){
  const sw=image.width/cols,sh=image.height/rows;
  ctx.drawImage(image,(index%cols)*sw,Math.floor(index/cols)*sh,sw,sh,x,y,w,h);

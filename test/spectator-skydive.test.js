@@ -37,6 +37,26 @@ test('a ninth visitor watches without a slot or private data and can join after 
 function skydive(n){
  return new SkydivingGame({players:ANIMAL_IDS.slice(0,n).map((animal,i)=>({id:'p'+i,animal})),seed:1});
 }
+test('opposing limb controls spin a diver in place while matched controls steer',()=>{
+  const g=skydive(1),[p]=g.activePlayers(),startX=p.x;
+  const setPads=xs=>g.diveAction(p.id,{op:'pads',changes:xs.map((x,index)=>({index,x,y:0}))});
+  const advance=n=>{for(let i=0;i<n;i++)g.step(.02);};
+  setPads([1,1,-1,-1]);
+  advance(70);
+  assert.ok(g.objectives().dive.crew[0].angle>Math.PI);
+  assert.equal(p.x,startX);
+  setPads([0,0,0,0]);
+  advance(100);
+  assert.ok(Math.abs(p.spin)<.001);
+  const settled=p.angle;
+  setPads([1,1,1,1]);
+  advance(25);
+  assert.ok(p.x>startX);
+  assert.ok(Math.abs(p.angle-settled)<.001);
+  setPads([-1,-1,1,1]);
+  advance(25);
+  assert.ok(p.angle<settled);
+});
 test('one crew member can secure multiple crates with independent four-second holds',()=>{
   const g=skydive(1),[p]=g.activePlayers();
   const crate=g.diveCrates[0];

@@ -345,10 +345,7 @@ export class Renderer {
         if(cage.status!=='aboard'&&!(t<1))continue;
         const c=cage.status==='aboard'?cage:{...cage,x:17.1+t*5,y:cage.y+t*(cage.chute?1.4:4)};
         if(!visible(c.x,c.y))continue;
-        ents.push({y:c.y+.22,draw:()=>{
-          this._drawAnimal(ctx,c.animal,c.x,c.y,'down',false,0,now);
-          drawAirCage(ctx,c);
-        }});
+        ents.push({y:c.y+.22,draw:()=>drawAirCage(ctx,c)});
       }
     }
     for(const human of humans)if((w.zoo.id!=='airborne'||flightDeck==='upper')&&visible(human.x,human.y))ents.push({y:human.y,draw:()=>this._drawHuman(ctx,human,now)});

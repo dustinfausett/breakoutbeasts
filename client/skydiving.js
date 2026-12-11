@@ -1,4 +1,5 @@
 import {IMAGES,atlasDraw} from './assets.js';
+import {AIR_CAGE_HALF_WIDTH,drawAirCage} from './airborne-art.js';
 import {DIVE_CRATE_HALF_WIDTH,divePawOffset,pairedDiveLinks} from './shared/dive-grips.js';
 
 const species=['redpanda','monkey','giraffe','elephant','zebra','penguin','beaver','meerkat','tortoise','flamingo'];
@@ -174,14 +175,23 @@ export function drawDive(canvas,dive,guide,reducedMotion=false){
     const cropWidth=Math.min(image.width,image.height*width/height);
     ctx.drawImage(image,(image.width-cropWidth)/2,0,cropWidth,image.height,0,0,width,height);
     const ground=height*.83;
-    const sprite=Math.min(38,Math.floor(width/(dive.crew.length+1)));
+    const landingCages=dive.outcome==='landed'?dive.crates:[];
+    const bodies=dive.crew.length+landingCages.length;
+    const sprite=Math.min(38,Math.floor(width/(bodies+1)));
     for(let i=0;i<dive.crew.length;i++){
-      const p=dive.crew[i],x=width*(i+1)/(dive.crew.length+1);
+      const p=dive.crew[i],x=width*(i+1)/(bodies+1);
       const chute=dive.outcome==='landed'||dive.cut.survivor===p.id;
       const t=visual.fall/(chute?3.5:1.3);
       const y=14+(ground-14)*Math.min(1,t*(chute?1:t));
       if(chute&&t<1)canopy(ctx,x,y-sprite*.65);
       atlasDraw(ctx,IMAGES['skydive-side'],species.indexOf(p.animal),5,2,Math.round(x-sprite/2),Math.round(y-sprite),sprite,sprite);
+    }
+    const cageScale=Math.min(1,sprite/(2*AIR_CAGE_HALF_WIDTH));
+    const landingProgress=Math.min(1,visual.fall/3.5);
+    for(const [i,cage] of landingCages.entries()){
+      const x=width*(dive.crew.length+i+1)/(bodies+1);
+      const y=14+(ground-14)*landingProgress-10*cageScale;
+      drawAirCage(ctx,{...cage,chute:cage.chute&&landingProgress<1},x,y,cageScale);
     }
     return;
   }
@@ -223,15 +233,9 @@ export function drawDive(canvas,dive,guide,reducedMotion=false){
     gripFor(a.id,l.ah,contact);
     gripFor(b.id,l.bh,contact);
   }
-  const crateHalfWidth=Math.round(DIVE_CRATE_HALF_WIDTH*scale),crateHalfHeight=Math.round(crateHalfWidth*.75);
+  const crateHalfWidth=Math.max(AIR_CAGE_HALF_WIDTH,Math.round(DIVE_CRATE_HALF_WIDTH*scale));
   for(const c of dive.crates){
-    const cx=Math.round(x(c)),cy=Math.round(y(c));
-    canopy(ctx,cx,cy);
-    block(ctx,cx-crateHalfWidth,cy-crateHalfHeight,2*crateHalfWidth,2*crateHalfHeight,'#674333');
-    block(ctx,cx-crateHalfWidth+1,cy-crateHalfHeight+1,2*crateHalfWidth-2,2*crateHalfHeight-2,'#d69558');
-    const strap=Math.round(crateHalfWidth/2);
-    block(ctx,cx-strap,cy-crateHalfHeight+1,2,2*crateHalfHeight-2,'#ffe2a7');
-    block(ctx,cx+strap-2,cy-crateHalfHeight+1,2,2*crateHalfHeight-2,'#ffe2a7');
+    drawAirCage(ctx,c,x(c),y(c),crateHalfWidth/AIR_CAGE_HALF_WIDTH);
   }
   for(const p of dive.crew){
     for(const [hand,id] of p.grabs.entries()){

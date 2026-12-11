@@ -1,3 +1,5 @@
+import {SPRITES} from './sprites.js';
+
 const colors={
   seat:'#35637b',cockpit:'#485c7b',light:'#b9e3e6',metal:'#568397',ink:'#14283b',
   amber:'#efbb70',green:'#92e6a5',suitcase:'#a7766d',red:'#c45854',
@@ -99,21 +101,28 @@ export function drawAirWings(ctx){
   }
 }
 
-export function drawAirCage(ctx,c){
-  const x=Math.round(c.x*16),y=Math.round(c.y*16);
-  ctx.fillStyle='rgba(12,26,40,.5)';ctx.fillRect(x-11,y-14,22,18);
+export const AIR_CAGE_HALF_WIDTH=11;
+export function drawAirCage(ctx,c,x=c.x*16,y=c.y*16-5,scale=1){
+  ctx.save();
+  ctx.translate(Math.round(x),Math.round(y));
+  ctx.scale(scale,scale);
+  ctx.fillStyle='#24384b';ctx.fillRect(-11,-9,22,19);
+  const sprite=SPRITES[c.animal];
+  if(sprite)ctx.drawImage(sprite.idle?.r||sprite.r[0],-9,-9,18,18);
   ctx.fillStyle='#b2c3c8';
-  ctx.fillRect(x-11,y-14,22,2);ctx.fillRect(x-11,y+3,22,2);
-  for(let i=-11;i<=10;i+=5)ctx.fillRect(x+i,y-13,2,17);
+  ctx.fillRect(-11,-9,22,2);ctx.fillRect(-11,8,22,2);
+  ctx.fillRect(-11,-8,2,17);ctx.fillRect(9,-8,2,17);
+  for(let i=-5;i<=5;i+=5)ctx.fillRect(i,-7,1,15);
   if(c.chute&&c.status==='saved'){
     ctx.strokeStyle='#efe7ce';ctx.lineWidth=1;ctx.beginPath();
-    ctx.moveTo(x-14,y-27);ctx.lineTo(x-4,y-16);ctx.moveTo(x+14,y-27);ctx.lineTo(x+4,y-16);ctx.stroke();
-    ctx.fillStyle='#d99767';ctx.fillRect(x-14,y-30,28,4);ctx.fillRect(x-10,y-34,20,4);
-    ctx.fillStyle='#f3d78c';ctx.fillRect(x-4,y-35,8,9);
+    ctx.moveTo(-14,-22);ctx.lineTo(-4,-9);ctx.moveTo(14,-22);ctx.lineTo(4,-9);ctx.stroke();
+    ctx.fillStyle='#d99767';ctx.fillRect(-14,-25,28,4);ctx.fillRect(-10,-29,20,4);
+    ctx.fillStyle='#f3d78c';ctx.fillRect(-4,-30,8,9);
   }else if(c.chute){
-    ctx.fillStyle='#da7057';ctx.fillRect(x-6,y-18,12,6);
-    ctx.fillStyle='#e7d9b3';ctx.fillRect(x-4,y-18,2,6);ctx.fillRect(x+3,y-18,2,6);
+    ctx.fillStyle='#da7057';ctx.fillRect(-6,-13,12,6);
+    ctx.fillStyle='#e7d9b3';ctx.fillRect(-4,-13,2,6);ctx.fillRect(3,-13,2,6);
   }
+  ctx.restore();
 }
 
 export function drawFlashlight(ctx,p){

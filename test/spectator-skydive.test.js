@@ -133,23 +133,37 @@ test('a complete single circle is required, each player deploys, and timeout ope
   assert.deepEqual([1,2,8].map(diveDuration),[180,300,750]);
 });
 
-test('the skydive carries only rescued crates forward and retries the same crates',()=>{
+test('the same caged animal and parachute carry over from the plane and survive a skydive retry',()=>{
   const room=new Room({code:'JUMP',solo:true,send:()=>{},options:{staff:false}});
   const p=room.addPlayer('Pilot').player;
   room.handle(p.id,{t:'pick',animal:'monkey'});
   room.handle(p.id,{t:'start',startAt:'airborne'});
   const flight=room.game;
-  const [saved]=flight.cages;saved.status='saved';
-  flight.cages.push({id:'lost',status:'lost'});
+  const [saved]=flight.cages;
+  const door=flight.obj('side-door'),x=door.x+.5,y=door.y+.5;
+  Object.assign(saved,{animal:'zebra',chute:true,location:'upper',x,y});
+  flight.cages.push({id:'lost',animal:'beaver',status:'aboard',chute:false,location:'upper',x,y});
+  flight.openGate(flight.gate('air-exit'));
+  flight.stepTransport(.05);
+  assert.deepEqual(flight.cages.map(c=>c.status),['saved','lost']);
   flight.outcome='escaped';
   flight.phase='complete';
   room.tick();
   assert.equal(room.results.next,'skydiving');
   room.handle(p.id,{t:'continue'});
-  assert.deepEqual(room.game.diveCrates.map(c=>c.id),[saved.id]);
+  const identity=()=>room.game.objectives().dive.crates.map(({id,animal,chute,status})=>({id,animal,chute,status}));
+  const expected=[{id:saved.id,animal:'zebra',chute:true,status:'saved'}];
+  assert.deepEqual(identity(),expected);
   room.game.finish('timeout');
   room.tick(4);
   room.handle(p.id,{t:'replay'});
   assert.equal(room.game.outcome,null);
-  assert.deepEqual(room.game.diveCrates.map(c=>c.id),[saved.id]);
+  assert.deepEqual(identity(),expected);
+});
+
+test('a direct skydive start supplies animal cages with parachutes',()=>{
+  const crates=skydive(8).objectives().dive.crates;
+  assert.equal(crates.length,4);
+  assert.deepEqual(crates.map(c=>c.animal),ANIMAL_IDS.slice(0,4));
+  assert.ok(crates.every(c=>c.chute&&c.status==='saved'));
 });

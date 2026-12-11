@@ -1,5 +1,6 @@
 import {Game,TICK} from './game.js';
 import {DIVE_CRATE_HALF_WIDTH,divePawOffset,pairedDiveLinks} from './dive-grips.js';
+import {ANIMAL_IDS} from './animals.js';
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -31,7 +32,9 @@ export class SkydivingGame extends Game {
     super({...args,zooId:'airborne',options:{...args.options,staff:false}});
     this.skydiving=true;
     this.npcs=[];
-    this.sourceCrates=args.diveCrates||Array.from({length:Math.ceil(this.activePlayers().length/2)},(_,i)=>({id:'crate-'+i}));
+    this.sourceCrates=args.diveCrates??Array.from({length:Math.ceil(this.activePlayers().length/2)},(_,i)=>({
+      id:'rescue-cage-'+i,animal:ANIMAL_IDS[i],chute:true,status:'saved',
+    }));
     this.diveCrates=this.sourceCrates.map((c,i)=>({...c,x:11+(i-(this.sourceCrates.length-1)/2)*4,y:8+2*(i%2),vx:0,vy:0}));
     this.links=[];
     this.tethers=[];

@@ -111,6 +111,20 @@ test('every selectable mission start resolves to a covered chapter and produces 
   }
 });
 
+test('the skydive Guide advances from a crate grip to tethering, release, and handholding',()=>{
+  const g=mission('skydiving',['monkey','zebra']),[p]=g.activePlayers(),[crate]=g.diveCrates;
+  p.x=crate.x-3;p.y=crate.y;
+  assert.match(guideFor(view(g)).text,/Approach a crate/);
+  p.x=crate.x-1;
+  g.diveAction(p.id,{op:'grab',hand:1});
+  assert.match(guideFor(view(g)).text,/Hold E/);
+  g.setInput(p.id,{e:true});
+  for(let i=0;i<80;i++)g.step(TICK);
+  assert.match(guideFor(view(g)).text,/Tap Release/);
+  g.diveAction(p.id,{op:'grab',hand:1});
+  assert.match(guideFor(view(g)).text,/Link front paws|Tap Grab to link paws/);
+});
+
 test('the Guide points directly through walls and hides at three tiles',()=>{
   const game=make('meerkat'),w=view(game);
   const player=w.me();

@@ -1,4 +1,5 @@
 import {IMAGES,atlasDraw} from './assets.js';
+import {DIVE_CRATE_HALF_WIDTH,divePawOffset,pairedDiveLinks} from './shared/dive-grips.js';
 
 const species=['redpanda','monkey','giraffe','elephant','zebra','penguin','beaver','meerkat','tortoise','flamingo'];
 const limbCoats={
@@ -7,12 +8,6 @@ const limbCoats={
   beaver:['#764733','#d9915b'],meerkat:['#ca985b','#f1cf92'],tortoise:['#628459','#9ab175'],flamingo:['#dc7f9d','#ffbecd'],
 };
 let visual=null;
-function point(p,i,angle){
-  const [padX,padY]=p.pads[i];
-  const x=(i%2?1:-1)*(.72+padX*.26),y=(i<2?-.45:.60)+padY*.33;
-  const cos=Math.cos(angle),sin=Math.sin(angle);
-  return [p.x+x*cos-y*sin,p.y+x*sin+y*cos];
-}
 let pads,dirty,held,sendAction;
 
 export function mountDive(send){
@@ -72,20 +67,30 @@ export function diveInput(paused){
 }
 
 function block(ctx,x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
-function animal(ctx,p,x,y,angle){
+function animal(ctx,p,x,y,angle,grips){
   const [coat,trim]=limbCoats[p.animal]||limbCoats.monkey;
-  ctx.save();ctx.translate(Math.round(x),Math.round(y));
+  x=Math.round(x);y=Math.round(y);
+  ctx.save();ctx.translate(x,y);
   ctx.rotate(angle);
   for(const [i,[mx,my]] of p.pads.entries()){
     const side=i%2?1:-1,front=i<2;
-    const length=p.animal==='flamingo'?15:p.animal==='tortoise'||p.animal==='penguin'?9:13;
+    const shoulderX=side*5,shoulderY=front?-6:6;
+    let length=p.animal==='flamingo'?15:p.animal==='tortoise'||p.animal==='penguin'?9:13;
+    let direction=Math.atan2((front?-4:6)+my*8,side*9+mx*7);
+    const grip=grips?.[i];
+    if(grip){
+      const dx=grip.x-x,dy=grip.y-y,cos=Math.cos(angle),sin=Math.sin(angle);
+      const reachX=dx*cos+dy*sin-shoulderX,reachY=-dx*sin+dy*cos-shoulderY;
+      length=Math.hypot(reachX,reachY);
+      direction=Math.atan2(reachY,reachX);
+    }
     const breadth=p.animal==='elephant'?4:3;
-    ctx.save();ctx.translate(side*5,front?-6:6);
-    ctx.rotate(Math.atan2((front?-4:6)+my*8,side*9+mx*7));
+    ctx.save();ctx.translate(shoulderX,shoulderY);
+    ctx.rotate(direction);
     block(ctx,0,-breadth,length,breadth*2,'#252536');
-    block(ctx,0,1-breadth,length-1,breadth*2-2,coat);
-    block(ctx,length-4,1-breadth,3,breadth*2-2,trim);
-    if(p.animal==='zebra'||p.animal==='giraffe')block(ctx,5,1-breadth,2,breadth*2-2,trim);
+    if(length>1)block(ctx,0,1-breadth,length-1,breadth*2-2,coat);
+    if(length>4)block(ctx,length-4,1-breadth,3,breadth*2-2,trim);
+    if(length>9&&(p.animal==='zebra'||p.animal==='giraffe'))block(ctx,5,1-breadth,2,breadth*2-2,trim);
     ctx.restore();
   }
   atlasDraw(ctx,IMAGES['skydive-bodies'],species.indexOf(p.animal),5,2,-19,-20,38,38);
@@ -194,21 +199,50 @@ export function drawDive(canvas,dive,guide,reducedMotion=false){
     visual.angles.set(p.id,angle);
   }
   for(const t of dive.tethers){const a=crew.get(t.pid),b=crates.get(t.crate);if(a&&b)line(ctx,x(a),y(a),x(b),y(b),'#ffe89c');}
-  for(const l of dive.links){
+  const grips=new Map();
+  const gripFor=(id,hand,point)=>{
+    if(!grips.has(id))grips.set(id,[]);
+    grips.get(id)[hand]=point;
+  };
+  for(const [i,l] of dive.links.entries()){
     const a=crew.get(l.a),b=crew.get(l.b);
     if(!a||!b)continue;
-    const [ax,ay]=point(a,l.ah,visual.angles.get(a.id)),[bx,by]=point(b,l.bh,visual.angles.get(b.id));
-    line(ctx,ox+ax*scale,oy+ay*scale,ox+bx*scale,oy+by*scale,'#b7f9c6');
+    const pa=divePawOffset(a,l.ah,visual.angles.get(a.id)),pb=divePawOffset(b,l.bh,visual.angles.get(b.id));
+    const contact={
+      x:(x(a)+x(b)+(pa.x+pb.x)*scale)/2,
+      y:(y(a)+y(b)+(pa.y+pb.y)*scale)/2,
+    };
+    const pair=dive.links.findIndex(other=>pairedDiveLinks(l,other));
+    if(pair>=0){
+      const dx=b.x-a.x,dy=b.y-a.y,gap=Math.hypot(dx,dy)||1;
+      // Keep both grips visible on either side of the shared pivot.
+      const side=(pair>i)===(dive.links[pair].a===l.a)?1:-1;
+      contact.x=(x(a)+x(b))/2-side*dy/gap*scale*.38;
+      contact.y=(y(a)+y(b))/2+side*dx/gap*scale*.38;
+    }
+    gripFor(a.id,l.ah,contact);
+    gripFor(b.id,l.bh,contact);
   }
+  const crateHalfWidth=Math.round(DIVE_CRATE_HALF_WIDTH*scale),crateHalfHeight=Math.round(crateHalfWidth*.75);
   for(const c of dive.crates){
-    canopy(ctx,x(c),y(c));
-    block(ctx,x(c)-8,y(c)-6,16,12,'#674333');
-    block(ctx,x(c)-6,y(c)-5,12,10,'#d69558');
-    block(ctx,x(c)-4,y(c)-5,2,10,'#ffe2a7');block(ctx,x(c)+2,y(c)-5,2,10,'#ffe2a7');
+    const cx=Math.round(x(c)),cy=Math.round(y(c));
+    canopy(ctx,cx,cy);
+    block(ctx,cx-crateHalfWidth,cy-crateHalfHeight,2*crateHalfWidth,2*crateHalfHeight,'#674333');
+    block(ctx,cx-crateHalfWidth+1,cy-crateHalfHeight+1,2*crateHalfWidth-2,2*crateHalfHeight-2,'#d69558');
+    const strap=Math.round(crateHalfWidth/2);
+    block(ctx,cx-strap,cy-crateHalfHeight+1,2,2*crateHalfHeight-2,'#ffe2a7');
+    block(ctx,cx+strap-2,cy-crateHalfHeight+1,2,2*crateHalfHeight-2,'#ffe2a7');
   }
   for(const p of dive.crew){
+    for(const [hand,id] of p.grabs.entries()){
+      const crate=crates.get(id);
+      if(crate)gripFor(p.id,hand,{
+        x:Math.round(x(crate))+p.grabSides[hand]*crateHalfWidth,
+        y:Math.round(y(crate)),
+      });
+    }
     if(p.deployed)canopy(ctx,x(p),y(p));
-    animal(ctx,p,x(p),y(p),visual.angles.get(p.id));
+    animal(ctx,p,x(p),y(p),visual.angles.get(p.id),grips.get(p.id));
   }
   if(!reducedMotion)drawCloud(ctx,visual.elapsed,width,scale,oy);
   for(const p of dive.crew){

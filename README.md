@@ -887,6 +887,9 @@ crates into the skydive. Drag the four limb pads to steer. The two upper
 **Grab** buttons latch or release the front paws. Grab a crate, then hold
 **E** for four seconds to secure a tether to your harness. Every crate and
 every animal needs at least one tether.
+Paws stay attached to a crate or another paw as the animals drift and turn.
+Tap **Release** to let go. A secured tether stays attached to the harness
+even after you free your paw.
 
 In multiplayer, grab other players’ paws to form a single circle before
 deploying. Every player deploys their own chute using **Deploy Parachute**.

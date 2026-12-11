@@ -323,7 +323,9 @@ export class Room {
     for (const p of this.players.values()) { p.spectator = false; }
     const list = [...this.players.values()].filter((p) => p.animal && p.connected && (!eligible||eligible.has(p.id))).sort((a, b) => a.joinedAt - b.joinedAt);
     const seed = Math.floor(this.rng() * 1e9);
-    this.game = new (stage==='skydiving'?SkydivingGame:stage==='airborne'?AirborneGame:['city','takeoff'].includes(stage)?CityGame:stage==='parking'?ParkingGame:Game)({diveCrates:stage==='skydiving'?(previous?.sourceCrates||previous?.cages?.filter(c=>c.status==='saved').map(({id,animal})=>({id,animal}))):undefined,previousCarSlot:this.lastCarSlot,carColor:stage==='city'?carColor:null,zooId: this.zooId, players: list.map((p) => ({ id: p.id, name: p.name, animal: p.animal })), seed, options: this.options });
+    const diveCrates=stage==='skydiving'?(previous?.sourceCrates??previous?.cages
+      ?.filter(c=>c.status==='saved').map(({id,animal,chute,status})=>({id,animal,chute,status}))):undefined;
+    this.game = new (stage==='skydiving'?SkydivingGame:stage==='airborne'?AirborneGame:['city','takeoff'].includes(stage)?CityGame:stage==='parking'?ParkingGame:Game)({diveCrates,previousCarSlot:this.lastCarSlot,carColor:stage==='city'?carColor:null,zooId: this.zooId, players: list.map((p) => ({ id: p.id, name: p.name, animal: p.animal })), seed, options: this.options });
     if(continuing){transferUniforms(previous,this.game);for(const p of this.game.activePlayers())p.money=previous.players.get(p.id)?.money||0;}
     if(stage==='airborne'&&continuing)for(const p of this.game.activePlayers()){
       const old=previous.players.get(p.id);

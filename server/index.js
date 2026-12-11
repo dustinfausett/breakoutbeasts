@@ -78,7 +78,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', roomOptions = {}, 
   wss.on('connection', (ws, req) => {
     if (allowedOrigins && req.headers.origin && !allowedOrigins.includes(req.headers.origin)) { ws.close(1008, 'origin'); return; }
     const info = { room: null, pid: null, alive: true, budget: 60, lastRefill: Date.now() };
-    info.stream=new SnapshotStream(ws,()=>info.room?.game?.players.get(info.pid)?.location||'street');sockets.set(ws, info);
+    info.stream=new SnapshotStream(ws,()=>info.room?.game?.players.get(info.room.players.get(info.pid)?.follow||info.pid)?.location||'street');sockets.set(ws, info);
     const reply = (msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
     ws.on('pong', () => { info.alive = true; });
     ws.on('message', (data) => {
@@ -101,7 +101,7 @@ export function createServer({ port = 8080, host = '0.0.0.0', roomOptions = {}, 
           info.pid = id;
           const r = room.addPlayer(msg.name);
           if (r.error) { reply({ t: 'error', code: r.error, message: r.message }); info.room = null; info.pid = null; }
-        } else if (msg.t === 'join' || msg.t === 'resume') {
+        } else if (msg.t === 'join' || msg.t === 'visit' || msg.t === 'resume') {
           const code = String(msg.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
           const room = rooms.get(code);
           if (!room) return reply({ t: 'error', code: 'not_found', message: `No room with code ${code || '—'}. Check the code and try again.` });
@@ -113,9 +113,9 @@ export function createServer({ port = 8080, host = '0.0.0.0', roomOptions = {}, 
             info.room = room; info.pid = p.id;
             room.resume(msg.token);
           } else {
-            if (room.players.size >= room.maxPlayers&&![...room.players.values()].some(p=>!p.connected)) return reply({ t: 'error', code: 'room_full', message: `Room ${code} is full (${room.maxPlayers}/${room.maxPlayers} players).` });
+            if (msg.t==='join'&&room.roster().length >= room.maxPlayers&&!room.roster().some(p=>!p.connected)) return reply({ t: 'error', code: 'room_full', message: `Room ${code} is full (${room.maxPlayers}/${room.maxPlayers} players).` });
             info.room = room; info.pid = 'p' + room.pid;
-            const r = room.addPlayer(msg.name);
+            const r = room.addPlayer(msg.name,msg.t==='visit');
             if (r.error) { info.room = null; info.pid = null; reply({ t: 'error', code: r.error, message: r.message }); }
           }
         } else if (msg.t === 'ping') reply({ t: 'pong', c: msg.c });

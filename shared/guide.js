@@ -220,8 +220,28 @@ function parkingGuide(w,me,find){
   return guardGuide(w,me);
 }
 
+function skydivingGuide(w,me){
+  const d=w.snap.obj.dive,p=d.crew.find(q=>q.id===me.id);
+  if(!p||d.cut)return null;
+  if(p.deployed)return step('Wait for the rest of the crew to deploy');
+  const grabbed=d.crates.find(c=>p.grabs.includes(c.id));
+  if(grabbed)return step('Hold E for four seconds to secure the crate');
+  if(!d.secured){
+    const own=d.tethers.filter(t=>t.pid===p.id);
+    const candidates=d.crates.filter(c=>!own.some(t=>t.crate===c.id)&&(!own.length||!d.tethers.some(t=>t.crate===c.id)));
+    const crate=nearest(p,candidates);
+    if(crate)return step('Approach a crate and tap Grab',crate,2,'Tap a front paw’s Grab button');
+  }
+  if(!d.circle){
+    const count=id=>d.links.filter(l=>l.a===id||l.b===id).length;
+    const teammate=nearest(p,d.crew.filter(q=>q.id!==p.id&&count(q.id)<2));
+    return step('Link front paws with your crew',count(p.id)<2?teammate:null,2,'Tap Grab to link paws');
+  }
+  return step(d.secured?'Deploy your parachute':'Wait for your teammates to secure their crates');
+}
+
 export const GUIDE_CHAPTERS=Object.freeze({
-  moonleaf:zooGuide, parking:parkingGuide, city:cityGuide, takeoff:cityGuide, airborne:planeGuide,
+  moonleaf:zooGuide, parking:parkingGuide, city:cityGuide, takeoff:cityGuide, airborne:planeGuide, skydiving:skydivingGuide,
 });
 
 export function guideFor(w){

@@ -17,6 +17,7 @@ export function joinLiveGame(g,pd){
  }
  g.team=g.activePlayers().length>1;
  if(g.zooId==='moonleaf')joinZoo(g,p,enc,powered);
+ else if(g.skydiving)g.initDiver(p);
  else if(g.zooId==='airborne')g.initAirbornePlayer(p);
  else{
   p.escaped=true;p.inVehicle=false;p.vehicleId=null;

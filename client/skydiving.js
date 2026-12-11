@@ -1,9 +1,18 @@
-const art={
-  redpanda:['#ac512f','#ffcb93','mask'],monkey:['#895433','#e7ad78','ears'],giraffe:['#d49b4a','#fff0b7','spots'],
-  elephant:['#71869b','#a8bcce','trunk'],zebra:['#eee9db','#262937','stripes'],penguin:['#263444','#fff5dc','beak'],
-  beaver:['#764733','#d9915b','tail'],meerkat:['#ca985b','#f1cf92','mask'],tortoise:['#628459','#d1be73','shell'],flamingo:['#dc7f9d','#ffbecd','beak'],
+import {IMAGES,atlasDraw} from './assets.js';
+
+const species=['redpanda','monkey','giraffe','elephant','zebra','penguin','beaver','meerkat','tortoise','flamingo'];
+const limbCoats={
+  redpanda:['#713a2e','#b4613c'],monkey:['#895433','#e7ad78'],giraffe:['#d49b4a','#fff0b7'],
+  elephant:['#71869b','#a8bcce'],zebra:['#eee9db','#262937'],penguin:['#263444','#dfa646'],
+  beaver:['#764733','#d9915b'],meerkat:['#ca985b','#f1cf92'],tortoise:['#628459','#9ab175'],flamingo:['#dc7f9d','#ffbecd'],
 };
-const point=(p,i)=>{const [x,y]=p.pads[i];return [p.x+(i%2?1:-1)*(.72+x*.26),p.y+(i<2?-.45:.60)+y*.33];};
+let visual=null;
+function point(p,i,angle){
+  const [padX,padY]=p.pads[i];
+  const x=(i%2?1:-1)*(.72+padX*.26),y=(i<2?-.45:.60)+padY*.33;
+  const cos=Math.cos(angle),sin=Math.sin(angle);
+  return [p.x+x*cos-y*sin,p.y+x*sin+y*cos];
+}
 let pads,dirty,held,sendAction;
 
 export function mountDive(send){
@@ -49,6 +58,7 @@ function setPad(i,x,y){
   pad.style.setProperty('--limb-y',String(50+y*34)+'%');
 }
 export function resetDive(){
+  visual=null;
   pads=Array.from({length:4},()=>[0,0]);dirty=new Set();held=false;
   document.querySelectorAll('.limb-pad').forEach((pad,i)=>setPad(i,0,0));dirty.clear();
 }
@@ -62,32 +72,32 @@ export function diveInput(paused){
 }
 
 function block(ctx,x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
-function animal(ctx,p,x,y){
-  const [coat,light,feature]=art[p.animal]||art.monkey;
-  const ink='#222738';
+function animal(ctx,p,x,y,angle){
+  const [coat,trim]=limbCoats[p.animal]||limbCoats.monkey;
   ctx.save();ctx.translate(Math.round(x),Math.round(y));
+  ctx.rotate(angle);
   for(const [i,[mx,my]] of p.pads.entries()){
     const side=i%2?1:-1,front=i<2;
-    ctx.save();ctx.translate(side*5,front?-4:6);
+    const length=p.animal==='flamingo'?15:p.animal==='tortoise'||p.animal==='penguin'?9:13;
+    const breadth=p.animal==='elephant'?4:3;
+    ctx.save();ctx.translate(side*5,front?-6:6);
     ctx.rotate(Math.atan2((front?-4:6)+my*8,side*9+mx*7));
-    block(ctx,0,-3,14,6,ink);block(ctx,0,-2,13,4,coat);block(ctx,10,-2,3,4,light);
+    block(ctx,0,-breadth,length,breadth*2,'#252536');
+    block(ctx,0,1-breadth,length-1,breadth*2-2,coat);
+    block(ctx,length-4,1-breadth,3,breadth*2-2,trim);
+    if(p.animal==='zebra'||p.animal==='giraffe')block(ctx,5,1-breadth,2,breadth*2-2,trim);
     ctx.restore();
   }
-  if(feature==='tail')block(ctx,-4,9,8,11,ink);
-  block(ctx,-8,-8,16,20,ink);block(ctx,-7,-7,14,18,coat);
-  block(ctx,-7,-13,14,10,ink);block(ctx,-6,-12,12,9,coat);
-  if(feature==='mask'||feature==='ears'){
-    block(ctx,-9,-13,4,5,light);block(ctx,5,-13,4,5,light);
-  }
-  if(feature==='trunk'){block(ctx,-2,-18,4,8,coat);block(ctx,-10,-10,4,7,light);block(ctx,6,-10,4,7,light);}
-  if(feature==='beak')block(ctx,-2,-16,4,4,'#edb14a');
-  if(feature==='spots'||feature==='stripes'||feature==='shell'){
-    for(let i=0;i<3;i++)block(ctx,-5,-10+i*6,feature==='spots'?3:9,2,light);
-    if(feature==='spots')block(ctx,-2,-20,5,10,coat);
-  }
-  block(ctx,-5,-2,10,10,'#4c342e');block(ctx,-4,-2,8,8,'#e98348');block(ctx,-3,-1,6,2,'#ffc57d');
+  atlasDraw(ctx,IMAGES['skydive-bodies'],species.indexOf(p.animal),5,2,-19,-20,38,38);
   ctx.restore();
 }
+
+function groundView(ctx,image,w,h,zoom=1){
+  const cover=Math.max(w/image.width,h/image.height)*zoom;
+  const sw=w/cover,sh=h/cover;
+  ctx.drawImage(image,(image.width-sw)/2,(image.height-sh)/2,sw,sh,0,0,w,h);
+}
+
 function canopy(ctx,x,y){
   block(ctx,x-14,y-17,28,5,'#d36a38');
   block(ctx,x-10,y-22,20,6,'#f7a54e');
@@ -98,7 +108,7 @@ function line(ctx,x,y,x2,y2,color){
   ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.stroke();
 }
 
-export function drawDive(canvas,dive,guide){
+export function drawDive(canvas,dive,guide,reducedMotion=false){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(w&&h){
     const scale=Math.min(384/w,384/h);
@@ -107,41 +117,55 @@ export function drawDive(canvas,dive,guide){
   }
   const ctx=canvas.getContext('2d'),width=canvas.width,height=canvas.height;
   ctx.imageSmoothingEnabled=false;
+  if(!IMAGES['skydive-ground']||!IMAGES['skydive-landing']||!IMAGES['skydive-bodies']||!IMAGES['skydive-side']){
+    block(ctx,0,0,width,height,'#315766');
+    return;
+  }
+  const now=performance.now(),progress=1-dive.remaining/dive.limit,fall=dive.cut?.elapsed??0;
+  if(!visual||visual.cutting!==!!dive.cut||progress+.01<visual.progress){
+    visual={time:now,progress,fall,cutting:!!dive.cut,angles:new Map()};
+  }
+  const frameTime=Math.max(0,now-visual.time);
+  const blend=1-Math.exp(-frameTime/90);
+  visual.progress+=(progress-visual.progress)*blend;
+  visual.fall+=(fall-visual.fall)*blend;
+  visual.time=now;
   if(dive.cut){
-    block(ctx,0,0,width,height,'#7fb8d2');
-    const ground=height*.79;
-    block(ctx,0,ground,width,height-ground,'#4c7952');
-    block(ctx,0,ground,width,5,'#87aa58');
+    // Preserve the painted landing line at 83% of the cutscene even on narrow screens.
+    const image=IMAGES['skydive-landing'];
+    const cropWidth=Math.min(image.width,image.height*width/height);
+    ctx.drawImage(image,(image.width-cropWidth)/2,0,cropWidth,image.height,0,0,width,height);
+    const ground=height*.83;
+    const sprite=Math.min(38,Math.floor(width/(dive.crew.length+1)));
     for(let i=0;i<dive.crew.length;i++){
       const p=dive.crew[i],x=width*(i+1)/(dive.crew.length+1);
       const chute=dive.outcome==='landed'||dive.cut.survivor===p.id;
-      const t=dive.cut.elapsed/(chute?3.7:1.3);
-      const y=14+(ground-24)*Math.min(1,t*(chute?1:t));
-      if(chute)canopy(ctx,x,y);
-      animal(ctx,p,x,y);
+      const t=visual.fall/(chute?3.5:1.3);
+      const y=14+(ground-14)*Math.min(1,t*(chute?1:t));
+      if(chute&&t<1)canopy(ctx,x,y-sprite*.65);
+      atlasDraw(ctx,IMAGES['skydive-side'],species.indexOf(p.animal),5,2,Math.round(x-sprite/2),Math.round(y-sprite),sprite,sprite);
     }
     return;
   }
-  block(ctx,0,0,width,height,'#6fa9b6');
-  const progress=1-dive.remaining/dive.limit,size=Math.round(11+progress*38);
-  const colors=['#72916c','#8fa175','#6e8e71','#abb28b','#5e8779'];
-  for(let y=-size;y<height;y+=size)for(let x=-size;x<width;x+=size){
-    const index=(Math.round((x+size)/size)*13+Math.round((y+size)/size)*7)%colors.length;
-    block(ctx,x,y,size-1,size-1,colors[index]);
-  }
-  for(let y=0;y<height;y+=6)block(ctx,width*.54+Math.sin(y/38)*width*.15,y,7+progress*14,7,'#509ab2');
-  for(let i=0;i<6;i++){
-    const x=(i*91+Math.floor(progress*96))%(width+50)-40,y=(i*53+Math.floor(progress*45))%height;
-    block(ctx,x,y,34,5,'#d2e4df');block(ctx,x+8,y-4,19,4,'#d2e4df');
-  }
+  const zoom=reducedMotion?1:1+1.6*(Math.exp(visual.progress)-1)/(Math.E-1);
+  groundView(ctx,IMAGES['skydive-ground'],width,height,zoom);
   const scale=Math.min(width/24,height/16),ox=(width-scale*24)/2,oy=(height-scale*16)/2;
   const x=p=>ox+p.x*scale,y=p=>oy+p.y*scale;
   const crew=new Map(dive.crew.map(p=>[p.id,p])),crates=new Map(dive.crates.map(c=>[c.id,c]));
+  const turnBlend=1-Math.exp(-frameTime/55);
+  for(const id of visual.angles.keys())if(!crew.has(id))visual.angles.delete(id);
+  for(const p of dive.crew){
+    const target=p.angle??0,previous=visual.angles.get(p.id)??target;
+    const difference=target-previous;
+    // Cross the zero-angle seam along the shorter arc.
+    const angle=previous+Math.atan2(Math.sin(difference),Math.cos(difference))*turnBlend;
+    visual.angles.set(p.id,angle);
+  }
   for(const t of dive.tethers){const a=crew.get(t.pid),b=crates.get(t.crate);if(a&&b)line(ctx,x(a),y(a),x(b),y(b),'#ffe89c');}
   for(const l of dive.links){
     const a=crew.get(l.a),b=crew.get(l.b);
     if(!a||!b)continue;
-    const [ax,ay]=point(a,l.ah),[bx,by]=point(b,l.bh);
+    const [ax,ay]=point(a,l.ah,visual.angles.get(a.id)),[bx,by]=point(b,l.bh,visual.angles.get(b.id));
     line(ctx,ox+ax*scale,oy+ay*scale,ox+bx*scale,oy+by*scale,'#b7f9c6');
   }
   for(const c of dive.crates){
@@ -152,7 +176,7 @@ export function drawDive(canvas,dive,guide){
   }
   for(const p of dive.crew){
     if(p.deployed)canopy(ctx,x(p),y(p));
-    animal(ctx,p,x(p),y(p));
+    animal(ctx,p,x(p),y(p),visual.angles.get(p.id));
     if(p.progress){ctx.strokeStyle='#fff4a2';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x(p),y(p),18,-Math.PI/2,-Math.PI/2+p.progress*Math.PI*2);ctx.stroke();ctx.lineWidth=1;}
   }
   if(guide?.target&&guide.origin){

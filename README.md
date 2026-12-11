@@ -895,5 +895,7 @@ The countdown is three minutes solo, five minutes for two players, and gains
 hands or expiration of the countdown ends the attempt. The host can retry the
 skydive with the same crates.
 
-Skydiving uses original code-drawn pixel art with separate articulated limbs
-for each of the ten animal species.
+Skydiving uses generated pixel-art landscapes and sprites for all ten animal
+species. Each overhead sprite has independently articulated limbs.
+For a spin in place, move both front limb pads in one horizontal direction
+and both hind limb pads in the other. Center the pads to let the spin settle.

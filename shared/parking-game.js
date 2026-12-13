@@ -64,11 +64,12 @@ export class ParkingGame extends Game{
  _capture(s,p){p.inVehicle=false;super._capture(s,p);}
  _returnToEnclosure(p){
   const spawn=this.zoo.enclosures[p.enc].spawn;p.capturedT=0;p.cageKeys=0;p.materials=0;p.inVehicle=false;p.hold=null;p.hidden=false;p.exposed=false;p.shell=false;p.hop=null;p.slide=null;p.under=null;p.carry=null;p.sprintT=0;p.x=spawn[0]+.5;p.y=spawn[1]+.5;p.grace=5;
-  if(this.holdingCage){const i=Math.max(0,this.order.indexOf(p.id)),slot=[[3,53],[5,53],[7,53],[3,55],[7,54],[3,57],[5,57],[7,57]][i%8];p.caged=true;p.x=slot[0]+.5;p.y=slot[1]+.5;this.holdingCage.progress=0;this.closeGate(this.gate('holding-gate'));this.obj('holding-door').state=0;}
+  if(this.holdingCage){const i=Math.max(0,this.order.indexOf(p.id)),slot=[[3,53],[5,53],[7,53],[3,55],[7,54],[3,57],[5,57],[7,57]][i%8];p.caged=true;p.x=slot[0]+.5;p.y=slot[1]+.5;this.holdingCage.progress=0;if(this.gate('holding-gate').rescued)p.caged=false;else {this.closeGate(this.gate('holding-gate'));this.obj('holding-door').state=0;}}
   p.safe=[p.x,p.y];
-  this.msg(p,this.holdingCage?'Captured in the holding cage! An uncaptured teammate can open it. If everyone is caught, all hold E at separate walls.':'Caught! Back at the service exit. Your keys and fob were taken.');
+  this.msg(p,this.holdingCage&&!p.caged?'The holding cage is still open':this.holdingCage?'Captured in the holding cage! An uncaptured teammate can open it. If everyone is caught, take turns holding E at walls.':'Caught! Back at the service exit. Your keys and fob were taken.');
  }
  vehicleAction(pid,msg){
+  if(this.players.get(pid)?.sleepUntil>this.time)return;
   const p=this.players.get(pid),v=this.vehicle;if(this.phase!=='play'||!p?.active||!p.connected||p.capturedT>0)return;
   if(msg.op==='unlock'||msg.op==='panic'){
    if(!p.cageKeys)return;

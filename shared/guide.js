@@ -29,7 +29,7 @@ function planeGuide(w, me, find, objects){
     return deck===here?step(text,target,range,arrival):atObject(text,find(door),find(door)?.label||text);
   };
   const to=(deck,text,o,arrival=text)=>go(deck,text,o&&point(o.x+.5,o.y+.5),1.45,arrival);
-  if(me.caged)return step('Hold E to open the emergency latch');
+  if(me.caged)return step(s.me.pe?.t||'Wait for a cargo cage rescue');
   if(mine?.status==='jumped')return step('Wait for the rest of the crew to jump');
   if(mine?.status==='dead')return null;
   const drag=s.me.airDrag;
@@ -91,6 +91,7 @@ function zooGuide(w,me,find,objects){
   const enc=w.zoo.enclosures.find(e=>e.animal===me.a);
   const target=(kind)=>nearestObject(me,objects.filter(x=>x.kind===kind&&!x.state));
   if((me.s&PF.IN_ENC)&&enc){
+    if(me.skin==='monster_jude'&&!(me.s&PF.ESCAPED)&&!Number(s.g[w.defs.gates.findIndex(g=>g.id===enc.mainGate)]))return step('Press Space to open your starting gate with a fart cloud');
     const tunnel=objects.find(o=>o.enc===enc.index&&o.kind==='escapeDig'&&o.state);
     if(tunnel)return atObject('Return to your escape tunnel',tunnel,'Press E to travel through the tunnel');
     const ramp=objects.find(o=>o.enc===enc.index&&o.kind==='escapeBuild'&&o.state);
@@ -160,18 +161,29 @@ function cityGuide(w,me,find){
   if(p.control)return step('Complete your assigned signal-house tasks');
   if(p.prison?.game)return step('Finish the prison lock puzzle');
   if(me.caged){
+    if(p.pe?.t?.includes('teammate'))return step(p.pe.t);
     const lock=p.prison?.locks.find(l=>!l.done&&(!l.owner||l.owner===me.id));
     return lock?atObject('Open a prison lock',find((me.cageDistrict==='airport'?'airport-lock-':'prison-lock-')+lock.id)):step(p.pe?.t||'Work with the crew to escape the cage');
   }
   if(p.vehicle)return vehicleGuide(w,me);
   if(!r)return step('Choose your next destination');
   const c=p.city,tool=r.freed<r.total&&!c.tools?.length,food=r.animals.some(a=>a.species==='lion'&&a.state==='caged')&&!Object.values(c.food||{}).some(n=>n>0);
+  const city=s.obj.parking.city;
+  if(city.captured)return go('control','control-latch','Open the Animal Control cage');
+  if(city.imprisoned){
+    const airport=city.airportImprisoned>0,deck=airport?'airport':'police';
+    if(here!==deck)return go(deck,'','Go to the jail to free your teammate');
+    const layout=airport?w.zoo.airportLayout:w.zoo.policeLayout;
+    const [x,y]=layout.doorTiles[1];
+    return step('Press E outside the jail door to pick a lock',point(x+.5,y+1.5));
+  }
   if(r.holding.captured)return go('zoo','rescue-cage-latch','Free the captured crew');
   const disguise=r.freed===r.total&&!['hat','shirt','pants'].every(slot=>c.outfit?.[slot]);
   const store=tool?'hardware':food?'grocery':'thrift';
   if(c.cart?.length)return c.shopping?step('Close the shop display and go to the checkout'):go(here,here+'-counter','Pay for your items');
   if(tool||food||disguise){
     if(c.shopping)return step(tool?'Select a wrench':food?'Select meat for the lion':'Choose clothing for your animal');
+    if(!city.vaultOpen&&p.vaultDone&&c.money<(tool?50:food?20:100))return step('Your vault turn is complete. Wait for the crew.');
     if(c.money<(tool?50:food?20:100))return go('bank',s.obj.parking.city.vaultOpen?'vault-cash':'vault-wheel','Get cash from Cedar Bank');
     const slot=['hat','shirt','pants'].find(k=>!c.outfit?.[k]);
     return go(store,'shelf-'+(tool?'tools':food?'meat':{hat:'hats',shirt:'shirts',pants:'pants'}[slot]),tool?'Buy a wrench at Beaver Hardware':food?'Buy meat at Acorn Groceries':'Buy a disguise at Second Paw Thrift');
@@ -180,9 +192,11 @@ function cityGuide(w,me,find){
   if(own&&!own.inserted)return own.collected?go('zoo','rescue-generator','Bring your fuse to the garden generator'):
     go(own.index<4?'zoo':own.index<6?'zooUpper':'zooPavilion','rescue-fuse-'+own.index,'Find your assigned habitat fuse');
   if(!r.power.done)return step('Wait for the other habitat fuses');
+  if(!r.signal&&own?.stationDone)return step('Your signal tasks are done. Wait for the crew.');
   if(!r.signal)return go('zooControl','rescue-panel-'+own?.index,'Complete your signal-house station');
   const animal=r.animals.find(a=>a.state==='caged');
   if(animal){
+    if(animal.turns?.includes(me.id))return step('Your handle is set. Wait for the other handles.');
     if(here===animal.scene&&animal.requiresKey&&!hasStaffKey({staffKeys:c.keys,cageKeys:me.ck},here))
       return guardGuide(w,me,here);
     return go(animal.scene,animal.mechanism==='team'?(`team-${animal.id}-${own?.index}`):'release-'+animal.id,'Free the '+animal.species);

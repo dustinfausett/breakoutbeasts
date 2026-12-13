@@ -434,6 +434,7 @@ function handleEvent(ev) {
     case 'bitten': audio.play('crunch');caption(airborne?'The air marshal is unconscious. Move before they wake up.':'Keeper knocked out! High alert and tranquilizer darts are enabled for the rest of this escape.', 'alert');break;
     case 'muzzleoff': audio.play('rescue');caption(`${ev.name} is free of their muzzle!`, 'good');break;
     case 'tranquilized': audio.play('capture');caption(`${ev.name} was tranquilized and muzzled. A teammate can bite off the muzzle with B.`, 'alert');break;
+    case 'fart': if(nearMe(ev.x,ev.y,12)){audio.play('fart');caption('[BRRRAAP!] Jude’s knockout cloud!');}break;
     case 'dartfired': if(nearMe(ev.x,ev.y,10))caption('[Pfft!] Tranquilizer dart!', 'alert');break;
     case 'nip': audio.play('chew');break;
     case 'gatehit': audio.play('clang'); caption(`[Bang!] ${ev.object||'Gate'} hit ${ev.hits}/${ev.needed}. Keepers are coming to check!`, 'alert'); break;
@@ -567,7 +568,7 @@ function updateHUD() {
       ${mine?`<div class="sub">Your seat: ${mine.seat+1} · ${mine.status==='jumped'?'jumped safely':mine.wearing?(mine.parachute?'chute on, spare in hand':'chute on'):mine.parachute?'put on your chute or attach it to a cage':'find a chute in cargo'}</div>`:''}
       <p>${flight.alerted?'Air marshal searching. Hide in an empty seat or try cargo luggage for a disguise.':'Sit in an empty passenger seat to hide.'}</p>
       <div class="now">${o.exit.open?'Side door open. Drag the cages to the door and jump when you’re ready.':'The jump door is at the rear of the passenger cabin.'}</div></div>`;
-  }else if(o.stage==='city'){const city=o.parking.city;h=`<h4>Breakout City</h4><div class="detail"><div class="o">Explore stores and zoos: ${city.visited}/${city.destinations.length}</div><p>Selected destination: ${esc(city.selected)}</p>${city.destinations.map(d=>`<div class="sub">${d.visited?'✓':'○'} ${esc(d.name)}</div>`).join('')}<p>Park and climb out. Enter Cedar Bank for money, Second Paw Thrift for disguises, or Animal Control to rescue teammates.</p><p>Hold E near customers to pickpocket. Bite calls animal control: leave the bank before two minutes are up. Everyone must hold the vault wheel together to open it.</p></div>`;}else if(o.stage==='parking'){
+  }else if(o.stage==='city'){const city=o.parking.city;h=`<h4>Breakout City</h4><div class="detail"><div class="o">Explore stores and zoos: ${city.visited}/${city.destinations.length}</div><p>Selected destination: ${esc(city.selected)}</p>${city.destinations.map(d=>`<div class="sub">${d.visited?'✓':'○'} ${esc(d.name)}</div>`).join('')}<p>Park and climb out. Enter Cedar Bank for money, Second Paw Thrift for disguises, or Animal Control to rescue teammates.</p><p>Hold E near customers to pickpocket. Bite calls animal control: leave the bank before two minutes are up. Each player takes a 3-second turn at the vault wheel to open it.</p></div>`;}else if(o.stage==='parking'){
     const lot=o.parking;
     h=`<h4 tabindex="0" id="obj-h">Parking Lot — Steal a car</h4><div class="detail"><div class="o">${ck(lot.keys.length>0||lot.unlocked)}Sneak behind a keeper and hold E to steal car keys.</div><div class="o">${ck(lot.unlocked)}Use the key fob to unlock and flash your car.</div><div class="o">${ck(lot.inCar===lot.need)}Get the whole crew aboard: ${lot.inCar}/${lot.need}</div><div class="o">${ck(o.exit.done)}Drive through the exit together.</div><div class="now">${lot.inCar===lot.need?'Drive through the bottom-right opening.':lot.unlocked?'Find the flashing car and get the crew aboard.':'Steal a key fob. Unlock flashes the lights; Panic sounds the alarm.'}</div><div class="sub">${lot.keepers} keepers are searching the lot.</div></div>`;
   }else{
@@ -601,7 +602,7 @@ function updateHUD() {
   else if (!o.power.done) now = 'Help teammates restore power';
   h += `<div class="now">➤ ${esc(now)}</div>`;
   }
-  if(o.parking?.holding?.captured)h+=`<p class="o">${o.parking.holding.captured} animals in the holding cage. ${o.parking.holding.allCaptured?'Everyone hold E at separate walls!':'An uncaptured animal can open its door.'}</p>`;
+  if(o.parking?.holding?.captured)h+=`<p class="o">${o.parking.holding.captured} animals in the holding cage. ${o.parking.holding.allCaptured?'Take turns holding E beside a wall.':'An uncaptured animal can open its door.'}</p>`;
   if(o.stage==='city'&&s.rescue){const r=s.rescue,mine=r.power.team.find(p=>p.id===app.myId),zoo=r.animals.filter(a=>a.scene.startsWith('zoo')&&a.state==='escaped').length,pets=r.animals.filter(a=>a.scene==='petstore'&&a.state==='escaped').length,control=r.animals.filter(a=>a.scene==='control'&&a.state==='escaped').length;h=`<h4 id="obj-h">City rescue — objectives</h4><div class="detail"><p>Find cash at Cedar Bank. Each teammate needs a tool from Beaver Hardware for the gorilla habitat. Buy disguises at Second Paw Thrift.</p><div class="o">${ck(r.power.done)}Habitat relays: ${r.power.inserted}/${r.power.need}</div>${mine?`<div class="sub">Your fuse: ${mine.index+1} · ${mine.index<4?'zoo gardens':mine.index<6?'upper terrace':'wetlands & bird house'} · ${mine.inserted?'connected':mine.collected?'bring it to the garden generator':'find and collect it'}</div>`:''}<div class="o">${ck(r.signal)}Habitat signal house: five tasks per player</div><div class="o">${ck(zoo===12)}Zoo animals safely free: ${zoo}/12</div><div class="o">${ck(pets===4)}Pet-store animals safely free: ${pets}/4</div><div class="o">${ck(control===3)}Animal Control rescues: ${control}/3</div><div class="now">${r.freed===r.total?'All animals free and roaming the city! Enter Wildwing Airport, board the plane and operate your flight controls.':'Use stairs and animal houses to reach every habitat. Each numbered team handle needs its own operator.'}</div><p>Keepers can identify a reported outfit. Change clothes or break sight and hide in bushes.</p></div>`;}
   const box = $('#objectives-content');
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h;  }
@@ -666,7 +667,7 @@ function updateHUD() {
   $('#tbtn-sp small').textContent=o.stage==='airborne'?'Flashlight':'Ability';
   if (me) {
     const a = ANIMALS[me.a];
-    $('#ab-name').textContent = a.ability;
+    $('#ab-name').textContent = me.skin==='monster_jude'?'Fart cloud':a.ability;
     const cd = pm ? pm.cd : 0;
     $('#ab-fill').style.height = Math.round((1 - cd) * 100) + '%';
     $('#ab-state').textContent = cd > 0 ? 'Recharging…' : 'Ready · Space';

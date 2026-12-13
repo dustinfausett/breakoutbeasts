@@ -21,7 +21,7 @@ export function grabSleepingStaff(g,p){
 function bodyFits(g,s,x,y){
  const room=g.zoo.interiors?.[scene(s)]?.rect;
  if(room&&(x<=room[0]+HALF||x>=room[2]-HALF||y<=room[1]+HALF||y>=room[3]-HALF))return false;
- for(let ty=Math.floor(y-HALF);ty<=Math.floor(y+HALF-1e-6);ty++)for(let tx=Math.floor(x-HALF);tx<=Math.floor(x+HALF-1e-6);tx++)if(tx<0||ty<0||tx>=g.w||ty>=g.h||g.entSolid[ty*g.w+tx]||!staffCanEnter(g.tileAt(tx,ty)))return false;
+ for(let ty=Math.floor(y-HALF);ty<=Math.floor(y+HALF-1e-6);ty++)for(let tx=Math.floor(x-HALF);tx<=Math.floor(x+HALF-1e-6);tx++)if(tx<0||ty<0||tx>=g.w||ty>=g.h||g._protectedCell?.(tx,ty)||g.entSolid[ty*g.w+tx]||!staffCanEnter(g.tileAt(tx,ty)))return false;
  return true;
 }
 export function followDraggedStaff(g,p,from){

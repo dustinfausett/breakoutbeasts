@@ -1,5 +1,6 @@
 import {stepCaptureCalm,ensureCellBins,cellTarget,cellHold,allTeamCaught} from './team-capture.js';
 import {initUniforms,uniformWorks,uniformCrime,uniformHoldCrime,compromiseUniform,uniformTarget,uniformHold,uniformAction,uniformPersonal} from './uniforms.js';
+import {cellFor} from './team-capture.js';
 import {monsterSkin} from './monster-skins.js';
 import {pauseDraggedStaff,grabSleepingStaff,followDraggedStaff,stopDragging,staffFlashlight} from './dragging.js';
 import {newScoreLog,scoreEvent,scoreTick,roundScore} from './scoring.js';
@@ -98,8 +99,8 @@ export class Game {
       const p = this.players.get(pid);
       const bay = this.bayState[i];
       bay.used = true; bay.part = i;
-      this.parts.push({ index: i, bay: i, pid, animal: p.animal, template: p.animal, opened: false, breaker: !this.team, fuse: false, inserted: false, socket: -1 });
-      applyBayTemplate(this, bay, p.animal);
+      this.parts.push({ index: i, bay: i, pid, animal: p.animal, template: monsterSkin(p.name)==='monster_jude'?'crank':p.animal, opened: false, breaker: !this.team, fuse: false, inserted: false, socket: -1 });
+      applyBayTemplate(this, bay, this.parts[i].template);
     });
     for (const bay of this.bayState) {
       if (!bay.used) this._sealBay(bay);
@@ -272,7 +273,12 @@ export class Game {
     if (this.phase !== 'play') return;
     ensureCellBins(this);pauseDraggedStaff(this,dt);
     this.time += dt; this.tick++;
-    for (const pid of this.order) this._stepPlayer(this.players.get(pid), dt);
+    for (const pid of this.order) {
+      const p=this.players.get(pid);
+      if(p.cloudUntil)p.cd=Math.max(0,p.cloudUntil+7-this.time);
+      this._stepPlayer(p,dt);
+    }
+    this._stepClouds();
     stepDances(this);
     stepCaptureCalm(this,dt);
     this._stepGates(dt);
@@ -302,7 +308,7 @@ export class Game {
     const bEdge = inp.b && !p.prevB;
     p.prevB=!!inp.b;p.biteCool=Math.max(0,p.biteCool-dt);p.biteAnimT=Math.max(0,(p.biteAnimT||0)-dt);p.flinch=Math.max(0,p.flinch-dt);
     p.prevSp = inp.sp; p.prevE = inp.e;
-    p.cd = Math.max(0, p.cd - dt);
+    if(!p.cloudUntil)p.cd = Math.max(0, p.cd - dt);
     p.grace = Math.max(0, p.grace - dt);
     p.lookout = Math.max(0, p.lookout - dt);
     p.sprintT = Math.max(0, p.sprintT - dt);
@@ -314,6 +320,7 @@ export class Game {
       if (p.capturedT <= 0) this._returnToEnclosure(p);
       return;
     }
+    if(p.sleepUntil>this.time)return;
     if(p.inControlRoom||p.digChoice)return;
     if (p.under) {
       p.under.t += dt;
@@ -482,8 +489,46 @@ export class Game {
   }
 
   // ---------- abilities ----------
-  /** Determine what Space would do right now. Returns {text, run} or {text} or null. */
+  _stepClouds(){
+    const crew=this.activePlayers();
+    if(!this.cloudEffectsUntil&&!crew.some(p=>p.cloudUntil>this.time))return;
+    for(const n of this.humans||[])if(n.gasUntil&&n.gasUntil<=this.time){n.asleep=false;delete n.gasUntil;}
+    if(this.cloudEffectsUntil<=this.time)this.cloudEffectsUntil=0;
+    for(const source of crew){
+      if(!(source.cloudUntil>this.time)||source.capturedT>0)continue;
+      const touches=q=>(q.location||q.scene||'street')===(source.location||'street')&&dist(q.x,q.y,source.x,source.y)<=2;
+      for(const q of crew)if(q!==source&&q.capturedT<=0&&touches(q)&&!(q.sleepUntil>this.time)){
+        stopDragging(this,q);q.hold=null;q.dance=null;q.running=false;q.moving=false;q.sleepUntil=this.time+5;
+      }
+      for(const s of this.staff)if(touches(s)&&!(s.downUntil>this.time)){
+        s.downUntil=this.time+5;s.state='unconscious';s.target=null;s.path=null;s.alert=0;
+      }
+      for(const n of this.humans||[])if(!n.asleep&&touches(n)){n.asleep=true;n.gasUntil=this.time+5;}
+      for(const n of this.rescue?.animals||[])if(touches(n)&&!(n.sleepUntil>this.time))n.sleepUntil=this.time+5;
+      for(const n of this.npcs)if(touches(n)&&!(n.flinch>0))n.flinch=5;
+    }
+  }
+
   abilityTarget(p) {
+    if(p.sleepUntil>this.time||p.teamCaptive&&this.inOwnEnclosure(p))return null;
+    if(monsterSkin(p.name)==='monster_jude'&&!p.caged&&!p.capturedT&&!p.under&&!p.hop&&!p.slide){
+      if(p.cd>1e-6)return {text:'Fart cloud recharging',idle:true};
+      return {text:'Fart cloud (2 tiles, 3 seconds)',run:()=>{
+        const part=this.parts.find(q=>q.pid===p.id&&!q.opened&&q.template!=='crank');
+        if(part){
+          const bay=this.bayState[part.bay];
+          revertBay(this,bay);applyBayTemplate(this,bay,'crank');part.template='crank';this.defsVersion++;
+        }
+        // Jude's starting puzzle must be solvable without the chosen animal's power.
+        if(this.zooId==='moonleaf'&&!p.escaped&&this.inOwnEnclosure(p))this.openGate(this.gate(this.zoo.enclosures[p.enc].mainGate),p);
+        p.cloudUntil=this.time+3;this.cloudEffectsUntil=this.time+8;p.cd=p.cdMax=10;
+        this.emit({k:'fart',x:p.x,y:p.y});
+      }};
+    }
+    return this._animalTarget(p);
+  }
+
+  _animalTarget(p) {
     if(p.dragging!=null)return {text:'Release Bite before using an ability',idle:true};
     const [px, py] = this.ptile(p);
     const a = p.animal;
@@ -801,6 +846,8 @@ export class Game {
 
   openGate(g, by) {
     if(g.state!==0)return;
+    if(g.kind==='holding'&&this.activePlayers().some(p=>p.caged&&cellFor(this,p)?.gate===g.id))g.rescued=true;
+    if(g.kind==='main')for(const p of this.activePlayers())if(p.enc===g.enc&&p.teamCaptive){g.rescued=true;p.teamCaptive=false;}
     if(by)uniformCrime(this,by);
     g.state = 1;
     if(g.enc!=null)this.enclosureChecks.push({enc:g.enc,guard:null});
@@ -1002,6 +1049,7 @@ export class Game {
   }
 
   _fireDart(s,p,cfg) {
+    if(this._protectedCell(p.x,p.y)||this._protectedCell(s.x,s.y))return;
     if(!this.permanentAlert || (s.dartReady||0)>this.time || !this.detectable(p) || !this.canSee(s,p))return;
     const dx=p.x-s.x,dy=p.y-s.y,len=Math.hypot(dx,dy)||1;
     this.darts.push({id:this.newId('dart'),guard:s.id,x:s.x,y:s.y,dx:dx/len,dy:dy/len,left:cfg.range});
@@ -1014,7 +1062,7 @@ export class Game {
       let travel=Math.min(8*dt,d.left);
       while(travel>0){
         const step=Math.min(.1,travel);travel-=step;d.left-=step;d.x+=d.dx*step;d.y+=d.dy*step;
-        if(this.visionBlocked(Math.floor(d.x),Math.floor(d.y)))return false;
+        if(this._protectedCell(d.x,d.y)||this.visionBlocked(Math.floor(d.x),Math.floor(d.y)))return false;
         const p=this.activePlayers().find(p=>p.capturedT<=0 && !p.under && p.grace<=0 && !this.inOwnEnclosure(p) && dist(d.x,d.y,p.x,p.y)<.4);
         if(p){const s=this.staff.find(s=>s.id===d.guard);if(s){p.muzzled=true;p.muzzleRattles=0;this._capture(s,p);this.emit({k:'tranquilized',pid:p.id,name:p.name});}return false;}
       }
@@ -1107,7 +1155,12 @@ export class Game {
     return null;
   }
 
+  _protectedCell(x,y){
+    return this.safeCells?.some(rect=>this.inRect(x,y,rect));
+  }
+
   _staffPass(x, y) {
+    if(this._protectedCell(x,y))return false;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
     const i = this.idx(x, y);
     if(this.allTeamCaptured&&this.gates.some(g=>g.kind==='holding'&&g.tiles.some(([gx,gy])=>gx===x&&gy===y)))return true;
@@ -1232,6 +1285,7 @@ export class Game {
     const d = Math.hypot(dx, dy);
     if (d < 1e-3) return;
     const k = Math.min(1, step / d);
+    if(this._protectedCell(s.x+dx*k,s.y+dy*k))return;
     s.x += dx * k; s.y += dy * k;
     s.dir = Math.atan2(dy, dx);
   }
@@ -1256,6 +1310,7 @@ export class Game {
     if(p.uniform)compromiseUniform(this,p.uniform);
     stopDragging(this,p);
     this._confiscateStaffKeys(p);p.inControlRoom=false;
+    if(p.cloudUntil>this.time)p.cloudUntil=0;
     p.teamCaptive=true;p.capturedT = 1.1;
     p.hold = null; p.slide = null; p.shell = false; p.sprintT = 0;p.digChoice=null;p.digTarget=null;p.running=false;
     this._dropCarry(p);
@@ -1308,16 +1363,17 @@ export class Game {
     this._confiscateStaffKeys(p);p.inControlRoom=false;
     p.capturedT=0;
     const e = this.zoo.enclosures[p.enc];
-    this._resetEnclosure(p.enc);
+    if(!this.gate(e.mainGate)?.rescued)this._resetEnclosure(p.enc);
     p.prepared=false;p.materials=0;p.hold=null;p.hidden=false;p.exposed=false;
     p.hop=null;p.under=null;p.slide=null;p.shell=false;p.sprintT=0;p.digChoice=null;p.digTarget=null;
     p.x = e.spawn[0] + 0.5; p.y = e.spawn[1] + 0.5;
     p.grace = GRACE;
     p.wobble = 0; p.onBeam = false; p.safe = [p.x, p.y];
     const g = this.gate(e.mainGate);
-    if (g && g.state === 1) this.closeGate(g);
+    if(g?.rescued)p.teamCaptive=false;
+    else if (g && g.state === 1) this.closeGate(g);
     this._unstick(p);
-    this.msg(p, 'Caught! You were returned to your enclosure. Escape again, or ask a teammate to steal a key and unlock your cage.');
+    this.msg(p,g?.rescued?'The gate is still open': 'Ask a teammate to open the gate. If all are caught, hold E beside a wall.');
   }
 
   // ---------- NPCs ----------
@@ -1432,7 +1488,7 @@ export class Game {
       pd: this.plates.map((p) => (p.down ? 1 : 0)),
       pl: this.order.map((id) => {
         const p = this.players.get(id);
-        return { id, uniform:p.uniform||null, skin:monsterSkin(p.name), dragging:p.dragging, stamina:r2(p.stamina), staminaYellow:!!p.staminaYellow, exhausted:!!p.exhausted, n: p.name, a: p.animal, x: r2(p.x), y: r2(p.y), f: p.face, s: this.playerFlags(p), c: p.carry, room:!!p.inControlRoom, mu:!!p.muzzled,da:!!p.dance,ba:(p.biteAnimT||0)>0||p.hold?.kind==='muzzleHelp', ck:p.cageKeys, supplies:p.materials, act: p.active, con: p.connected, wb: r2(p.wobble), mv: p.moving ? 1 : 0, hp: p.hop ? p.hop.kind : null, hk: p.hold ? p.hold.kind : null };
+        return { id, cloudUntil:p.cloudUntil,sleepUntil:p.sleepUntil, uniform:p.uniform||null, skin:monsterSkin(p.name), dragging:p.dragging, stamina:r2(p.stamina), staminaYellow:!!p.staminaYellow, exhausted:!!p.exhausted, n: p.name, a: p.animal, x: r2(p.x), y: r2(p.y), f: p.face, s: this.playerFlags(p), c: p.carry, room:!!p.inControlRoom, mu:!!p.muzzled,da:!!p.dance,ba:(p.biteAnimT||0)>0||p.hold?.kind==='muzzleHelp', ck:p.cageKeys, supplies:p.materials, act: p.active, con: p.connected, wb: r2(p.wobble), mv: p.moving ? 1 : 0, hp: p.hop ? p.hop.kind : null, hk: p.hold ? p.hold.kind : null };
       }),
       permanent:this.permanentAlert,
       darts:this.darts.map(d=>({x:r2(d.x),y:r2(d.y),dx:d.dx,dy:d.dy})),
@@ -1458,7 +1514,7 @@ export class Game {
       hold: p.hold ? { k: p.hold.kind, p: p.hold.need === Infinity ? -1 : Math.min(1, p.hold.t / p.hold.need) } : null,
       cd: p.cdMax ? Math.round((p.cd / p.cdMax) * 100) / 100 : 0,
       grace: Math.round(p.grace * 10) / 10,
-      special: !!(p.dragging!=null || p.digChoice || p.inControlRoom || p.slide || p.hop || p.under || p.capturedT > 0 || p.shell || p.hold || p.onBeam),
+      special: !!(p.sleepUntil>this.time || p.dragging!=null || p.digChoice || p.inControlRoom || p.slide || p.hop || p.under || p.capturedT > 0 || p.shell || p.hold || p.onBeam),
     };
   }
 

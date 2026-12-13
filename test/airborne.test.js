@@ -305,3 +305,12 @@ test('late crew arrivals get a free cockpit seat and still need their own escape
  assert.equal(p.decoy,false);
  assert.equal(p.wearingChute,false);
 });
+
+test('a crew member must open the cargo cage once when available',()=>{
+ const g=crew(2),[a,b]=g.activePlayers(),s={};
+ g._capture(s,a);const cage=g.cages.find(c=>c.id===a.caged);
+ a.input={e:true};g._stepPlayer(a,4);assert.equal(a.caged,cage.id);
+ g._place(b,cage.location,[Math.floor(cage.x),Math.floor(cage.y)]);
+ g.interactTarget(b).run();assert.equal(a.caged,false);
+ g._capture(s,a);assert.equal(a.caged,false);
+});

@@ -53,18 +53,25 @@ export function rescueObject(g,p,o){
  }
  if(o.kind==='rescueGenerator'){if(g.rescue.inserted.has(p.id))return {text:'Your relay is connected — help your team',idle:true};return g.rescue.fuses.has(p.id)?{text:'Hold E: connect your habitat relay',run:()=>{p.hold={kind:'rescueInsert',btn:'e',obj:o.id,t:0,need:1};}}:{text:'Find your numbered habitat fuse first',idle:true};}
  if(o.kind==='rescueTeam'){
-  const a=g.rescue.animals.find(a=>a.id===o.cage),owner=active(g).find(q=>g.order.indexOf(q.id)===o.index);if(a.state!=='caged')return {text:'This habitat is already open',idle:true};if(owner?.id!==p.id)return {text:owner?`${owner.name} must operate this handle`:'Spare handle',idle:true};if(a.species==='gorilla'&&!hasTool(p))return {text:'Buy a tool from Beaver Hardware before working on this habitat',idle:true};if(!powerDone(g))return {text:'Connect every habitat relay first',idle:true};const tool=a.species==='gorilla'?TOOLS.find(t=>p.tools?.includes(t.id)):null;return {text:tool?`Hold E: use ${tool.name} to ${tool.action}`:'Hold E: all teammates operate their habitat lever',run:()=>{p.hold={kind:'rescueTeam',btn:'e',obj:o.id,cage:o.cage,tool:tool?.id,t:0,need:Infinity};}};
+  const a=g.rescue.animals.find(a=>a.id===o.cage),owner=active(g).find(q=>g.order.indexOf(q.id)===o.index);if(a.state!=='caged')return {text:'This habitat is already open',idle:true};if(a.turns?.has(p.id))return {text:'Your handle is set',idle:true};if(owner?.id!==p.id)return {text:owner?`${owner.name} must operate this handle`:'Spare handle',idle:true};if(a.species==='gorilla'&&!hasTool(p))return {text:'Buy a tool from Beaver Hardware before working on this habitat',idle:true};if(!powerDone(g))return {text:'Connect every habitat relay first',idle:true};const tool=a.species==='gorilla'?TOOLS.find(t=>p.tools?.includes(t.id)):null;return {text:tool?`Hold E: use ${tool.name} to ${tool.action}`:'Hold E: set your habitat lever',run:()=>{p.hold={kind:'rescueTeam',btn:'e',obj:o.id,cage:o.cage,tool:tool?.id,t:0,need:Infinity};}};
  }
  if(o.kind==='rescueLock'){
-  const a=g.rescue.animals.find(a=>a.id===o.cage);if(a.state!=='caged')return {text:'This animal is already free',idle:true};if(a.mechanism==='team')return {text:'Each teammate must hold their numbered habitat handle together',idle:true};if(a.mechanism==='power'&&!powerDone(g))return {text:'Restore power with one relay per teammate',idle:true};if(a.mechanism==='signal'&&!g.rescue.signal)return {text:'Complete the team signal-house consoles first',idle:true};if(needsCageKey(g,a)&&!hasStaffKey(p,a.scene))return {text:`Find keys from a keeper at ${staffKeyLabel(a.scene)}`,idle:true};const food=a.species==='lion'?FOOD.find(f=>p.food?.[f.id]>0):null;if(a.species==='lion'&&!food)return {text:'Get food from Acorn Groceries to lure the lion outside',idle:true};return {text:food?`Hold E: lure the lion with ${food.name}`:`Hold E: release the ${a.species}`,run:()=>{p.hold={kind:'rescueUnlock',btn:'e',obj:o.id,cage:a.id,food:food?.id,t:0,need:1.4};}};
+  const a=g.rescue.animals.find(a=>a.id===o.cage);if(a.state!=='caged')return {text:'This animal is already free',idle:true};if(a.mechanism==='team')return {text:'Take turns holding your numbered habitat handles',idle:true};if(a.mechanism==='power'&&!powerDone(g))return {text:'Restore power with one relay per teammate',idle:true};if(a.mechanism==='signal'&&!g.rescue.signal)return {text:'Complete the team signal-house consoles first',idle:true};if(needsCageKey(g,a)&&!hasStaffKey(p,a.scene))return {text:`Find keys from a keeper at ${staffKeyLabel(a.scene)}`,idle:true};const food=a.species==='lion'?FOOD.find(f=>p.food?.[f.id]>0):null;if(a.species==='lion'&&!food)return {text:'Get food from Acorn Groceries to lure the lion outside',idle:true};return {text:food?`Hold E: lure the lion with ${food.name}`:`Hold E: release the ${a.species}`,run:()=>{p.hold={kind:'rescueUnlock',btn:'e',obj:o.id,cage:a.id,food:food?.id,t:0,need:1.4};}};
  }
  if(o.kind==='rescuePanel'){
+  if(g.rescue.panels[p.id]?.done===5&&!g.rescue.signal)return {text:'Your signal tasks are complete',idle:true};
   if(g.rescue.signal)return {text:'Habitat signal network is online',idle:true};if(!powerDone(g))return {text:'Connect every habitat relay first',idle:true};if(active(g).some(q=>q.id!==p.id&&q.chapterStation===o.index))return {text:'This station is occupied; choose another',idle:true};return {text:'Enter this signal-house station',run:()=>{p.chapterStation=o.index;p.hold=null;if(!g.rescue.panelPhase){g.rescue.panelPhase='waiting';g.rescue.panelRemaining=180;routeClues(g);}}};
  }
  if(o.kind==='airportSecurity'){
-  const crew=active(g),waiting=()=>crew.filter(q=>!q.airportPaid||q.airportCleared!==fingerprint(q)),fee=()=>waiting().filter(q=>!q.airportPaid).length*100;
-  const ready=()=>waiting().length>0&&waiting().every(q=>q.connected&&!q.caged&&!q.inVehicle&&q.location==='airport'&&q.x<71&&dist(q.x,q.y,o.x+.5,o.y+.5)<6&&isDisguised(q)&&!q.cart?.length)&&crew.reduce((sum,q)=>sum+(q.money||0),0)>=fee();
-  return {text:ready()?`Pay airport security: $${fee()} from team cash (E)`:`Gather uncleared animals in full disguises · team fee $${fee()}`,idle:!ready(),run:()=>{
+  const crew=active(g),funds=()=>crew.reduce((sum,q)=>sum+(q.money||0),0);
+  const eligible=q=>(!q.airportPaid||q.airportCleared!==fingerprint(q))&&q.connected&&!q.caged&&!q.inVehicle&&q.location==='airport'&&q.x<71&&dist(q.x,q.y,o.x+.5,o.y+.5)<6&&isDisguised(q)&&!q.cart?.length;
+  const waiting=()=>{
+   const nearby=crew.filter(eligible);
+   return nearby.filter(q=>!q.airportPaid).length*100<=funds()?nearby:[p];
+  };
+  const fee=()=>waiting().filter(q=>!q.airportPaid).length*100;
+  const ready=()=>eligible(p)&&funds()>=fee();
+  return {text:ready()?`Pay airport security: $${fee()} from team cash (E)`:`Wear a full disguise · security fee $${fee()}`,idle:!ready(),run:()=>{
    if(!ready())return;const entrants=waiting();let remaining=fee();for(const q of crew){const contribution=Math.min(q.money||0,remaining);q.money-=contribution;remaining-=contribution;}
    for(const [i,q] of entrants.entries()){q.airportPaid=true;q.airportCleared=fingerprint(q);q.airportAirside=true;q.x=76.5+i%3;q.y=410.5+Math.floor(i/3);q.safe=[q.x,q.y];q.hold=null;q.under=null;}g.emit({k:'securitypaid'});
   }};
@@ -91,7 +98,7 @@ export function rescueHold(g,p,inp,dt){
 }
 export function rescueReturn(g,p){
  if(p.captureOrigin!=='rescue')return false;p.inVehicle=false;p.cageHits=0;p.carry=null;p.inPlane=false;p.chapterStation=null;p.caged=true;p.cageDistrict='rescue';p.capturedT=0;p.location='zoo';p.hold=null;p.shopping=false;p.shell=false;p.slide=null;p.hop=null;p.under=null;p.cageKeys=0;
- const i=g.order.indexOf(p.id),slots=g.zoo.rescueDistrict.holding.slots;[p.x,p.y]=slots[i].map(v=>v+.5);p.safe=[p.x,p.y];p.grace=5;g.closeGate(g.gate('rescue-holding'));return true;
+ const i=g.order.indexOf(p.id),slots=g.zoo.rescueDistrict.holding.slots;[p.x,p.y]=slots[i].map(v=>v+.5);p.safe=[p.x,p.y];p.grace=5;if(g.gate('rescue-holding').rescued)p.caged=false;else g.closeGate(g.gate('rescue-holding'));return true;
 }
 function releaseCage(g,by){g.openGate(g.gate('rescue-holding'),by);for(const p of active(g))if(p.caged&&p.cageDistrict==='rescue'||insideRescue(g,p)){p.caged=false;p.hold=null;p.grace=5;}g.rescue.cageProgress=0;g.emit({k:'districtcagerescue'});}
 export function rescueAction(g,pid,msg){
@@ -99,33 +106,44 @@ export function rescueAction(g,pid,msg){
  if(msg.op==='leavePlane'&&p.inPlane&&r.flight.phase==='boarding'){p.inPlane=false;r.flight.aboard.delete(p.id);p.x=101.5;p.y=407.5;p.safe=[p.x,p.y];p.grace=3;return;}
  if(['flight','honk','retry','browse','link','cover'].includes(msg.op)){runwayAction(g,p,msg);return;}
  if(p.chapterStation==null)return;
- const panel=r.panels[pid];if(msg.op==='leave'&&r.panelPhase==='waiting'){p.chapterStation=null;return;}
- if(!active(g).every(q=>q.connected&&q.chapterStation!=null))return;
- if(msg.op==='power'&&r.panelPhase==='arming')panel.powered=true;
- if(msg.op==='set'&&r.panelPhase==='running'&&panel.powered&&panel.done<5){const c=panel.controls[msg.control];if(!c||!Number.isInteger(msg.value)||msg.value<0||msg.value>c.max)return;c.value=msg.value;const t=panel.tasks[panel.done];if(t.control===msg.control&&t.value===msg.value){panel.done++;routeClues(g);g.emit({k:'paneltask',pid:p.id,done:panel.done});}}
+ const panel=r.panels[pid];if(msg.op==='leave'){p.chapterStation=null;return;}
+ if(p.sleepUntil>g.time)return;
+ if(msg.op==='power')panel.powered=true;
+ if(msg.op==='set'&&panel.powered&&panel.done<5){const c=panel.controls[msg.control];if(!c||!Number.isInteger(msg.value)||msg.value<0||msg.value>c.max)return;c.value=msg.value;const t=panel.tasks[panel.done];if(t.control===msg.control&&t.value===msg.value){panel.done++;if(panel.done===5)p.chapterStation=null;routeClues(g);g.emit({k:'paneltask',pid:p.id,done:panel.done});}}
 }
 export function stepRescue(g,dt){
  const r=g.rescue,crew=active(g);if(!r||!crew.length)return;const roster=crew.map(p=>p.id).join('|');if(r.roster!==roster){r.roster=roster;for(const id of Object.keys(r.panels))if(!crew.some(p=>p.id===id))delete r.panels[id];routeClues(g);}
- for(const a of r.animals){a.moving=false;if(a.state==='escaped'){stepCityAnimal(g,a,dt);continue;}if(a.state!=='running')continue;if(!a.path)a.path=bfs(g.w,g.h,Math.floor(a.x),Math.floor(a.y),a.bait||a.rally,(x,y)=>!g.entSolid[y*g.w+x]&&staffCanEnter(g.tileAt(x,y)),40000)||null;if(!a.path)continue;if(!a.path.length){if(a.bait){a.bait=null;a.path=null;}else enterCityAnimal(g,a);continue;}const t=a.path[0],dx=t[0]+.5-a.x,dy=t[1]+.5-a.y,d=Math.hypot(dx,dy),step=Math.min(d,dt*3.8);if(d>.001){a.x+=dx/d*step;a.y+=dy/d*step;a.face=dx<0?'left':'right';a.moving=true;}if(d<.12)a.path.shift();}
+ for(const a of r.animals){a.moving=false;if(a.sleepUntil>g.time)continue;if(a.state==='escaped'){stepCityAnimal(g,a,dt);continue;}if(a.state!=='running')continue;if(!a.path)a.path=bfs(g.w,g.h,Math.floor(a.x),Math.floor(a.y),a.bait||a.rally,(x,y)=>!g.entSolid[y*g.w+x]&&staffCanEnter(g.tileAt(x,y)),40000)||null;if(!a.path)continue;if(!a.path.length){if(a.bait){a.bait=null;a.path=null;}else enterCityAnimal(g,a);continue;}const t=a.path[0],dx=t[0]+.5-a.x,dy=t[1]+.5-a.y,d=Math.hypot(dx,dy),step=Math.min(d,dt*3.8);if(d>.001){a.x+=dx/d*step;a.y+=dy/d*step;a.face=dx<0?'left':'right';a.moving=true;}if(d<.12)a.path.shift();}
  for(const a of r.animals.filter(a=>a.mechanism==='team'&&a.state==='caged')){
-  const ready=crew.length&&crew.every(p=>p.connected&&!p.caged&&p.capturedT<=0&&p.hold?.kind==='rescueTeam'&&p.hold.cage===a.id&&(a.species!=='gorilla'||p.tools?.includes(p.hold.tool))&&p.input.e&&near(g,p,g.obj(p.hold.obj),1.9));r.teamTimers[a.id]=ready?(r.teamTimers[a.id]||0)+dt:0;if(r.teamTimers[a.id]>=2.5){for(const p of crew){report(g,p);p.hold=null;}freeAnimal(g,a,null,crew.map(p=>p.id));}
+  a.turns??=new Set();
+  for(const p of crew){
+   const h=p.hold;
+   if(h?.kind!=='rescueTeam'||h.cage!==a.id)continue;
+   if(!p.connected||p.caged||p.capturedT>0||!p.input.e||!near(g,p,g.obj(h.obj),1.9)||(a.species==='gorilla'&&!p.tools?.includes(h.tool))){p.hold=null;continue;}
+   h.t+=dt;
+   if(h.t>=2.5){a.turns.add(p.id);report(g,p);p.hold=null;g.msg(p,'Your handle is set');}
+  }
+  if(crew.length&&crew.every(p=>a.turns.has(p.id)))freeAnimal(g,a,null,crew.map(p=>p.id));
  }
  const brace=allCaptured(g)&&crew.every(p=>p.connected&&p.hold?.kind==='rescueBrace'&&p.input.e&&dist(p.x,p.y,p.hold.wall[0]+.5,p.hold.wall[1]+.5)<1.4);
  r.cageProgress=brace?r.cageProgress+dt:0;if(r.cageProgress>=1.5)releaseCage(g);
  const due=r.reports.filter(q=>q.due<=g.time);r.reports=r.reports.filter(q=>q.due>g.time);for(const q of due){if(q.uniform)compromiseUniform(g,q.uniform);r.wanted.add(q.key);r.description=q.description;g._raiseAlert();g.emit({k:'visitordescription',description:q.description});}
  for(const p of crew)if(!r.panels[p.id])newPanel(g,p);
  if(!r.signal&&r.panelPhase){
-  if(r.panelPhase==='waiting'&&crew.every(p=>p.chapterStation!=null&&p.connected))r.panelPhase='arming';
-  if(r.panelPhase==='arming'&&crew.every(p=>r.panels[p.id].powered))r.panelPhase='running';
-  if(['arming','running'].includes(r.panelPhase)&&crew.every(p=>p.connected))r.panelRemaining-=dt;
-  if(r.panelRemaining<=0){for(const p of crew){p.chapterStation=null;p.captureOrigin='rescue';g._capture({},p);newPanel(g,p);}r.panelPhase='waiting';r.panelRemaining=180;routeClues(g);g.emit({k:'districtpanelraid'});}
+  const operators=crew.filter(p=>p.chapterStation!=null&&p.connected);
+  r.panelPhase=operators.some(p=>r.panels[p.id].powered)?'running':operators.length?'arming':'waiting';
+  for(const p of operators){
+   const panel=r.panels[p.id];
+   panel.remaining=(panel.remaining??180)-dt;
+   if(panel.remaining<=0){p.chapterStation=null;p.captureOrigin='rescue';g._capture({},p);newPanel(g,p);g.emit({k:'districtpanelraid'});}
+  }
   if(crew.every(p=>r.panels[p.id].done===5)){r.signal=true;r.panelPhase='complete';for(const p of crew)p.chapterStation=null;g.emit({k:'districtsignal'});}
  }
  stepRunway(g,dt);
 }
-export function rescuePublic(g){const r=g.rescue;if(!r)return null;return {animals:r.animals.map(a=>({id:a.id,species:a.species,mechanism:a.mechanism,requiresKey:needsCageKey(g,a),scene:a.scene,location:a.location||a.scene,x:a.x,y:a.y,state:a.state,face:a.face,moving:a.moving})),freed:r.animals.filter(a=>a.state==='escaped').length,total:r.animals.length,power:{done:powerDone(g),inserted:active(g).filter(p=>r.inserted.has(p.id)).length,need:active(g).length,team:active(g).map(p=>({id:p.id,name:p.name,index:g.order.indexOf(p.id),collected:r.fuses.has(p.id),inserted:r.inserted.has(p.id)}))},signal:r.signal,description:r.description,holding:{captured:active(g).filter(p=>p.caged&&p.cageDistrict==='rescue').length,progress:r.cageProgress},flight:{x:r.flight.x,y:r.flight.y,phase:r.flight.phase,progress:Math.min(1,r.flight.travel/44),aboard:active(g).filter(p=>p.inPlane).length,need:active(g).length},cages:r.animals.map(a=>({id:a.id,mechanism:a.mechanism,scene:a.scene,state:a.state}))};}
+export function rescuePublic(g){const r=g.rescue;if(!r)return null;return {animals:r.animals.map(a=>({id:a.id,species:a.species,mechanism:a.mechanism,turns:a.turns?[...a.turns]:undefined,requiresKey:needsCageKey(g,a),scene:a.scene,location:a.location||a.scene,x:a.x,y:a.y,state:a.state,face:a.face,moving:a.moving})),freed:r.animals.filter(a=>a.state==='escaped').length,total:r.animals.length,power:{done:powerDone(g),inserted:active(g).filter(p=>r.inserted.has(p.id)).length,need:active(g).length,team:active(g).map(p=>({id:p.id,name:p.name,index:g.order.indexOf(p.id),stationDone:r.panels[p.id]?.done===5,collected:r.fuses.has(p.id),inserted:r.inserted.has(p.id)}))},signal:r.signal,description:r.description,holding:{captured:active(g).filter(p=>p.caged&&p.cageDistrict==='rescue').length,progress:r.cageProgress},flight:{x:r.flight.x,y:r.flight.y,phase:r.flight.phase,progress:Math.min(1,r.flight.travel/44),aboard:active(g).filter(p=>p.inPlane).length,need:active(g).length},cages:r.animals.map(a=>({id:a.id,mechanism:a.mechanism,scene:a.scene,state:a.state}))};}
 export function rescuePersonal(g,p){const r=g.rescue;if(!r)return {};
  const result={};if(p.inPlane)result.flight={...rescuePublic(g).flight,...flightPersonal(g,p)};
- if(p.chapterStation!=null){const panel=r.panels[p.id],target=active(g).find(q=>r.panels[q.id]?.done<5&&r.panels[q.id]?.reader===p.id),other=target?r.panels[target.id]:null,t=other?.tasks[other.done],c=t?other.controls[t.control]:null;result.control={district:true,phase:r.panelPhase,remaining:r.panelRemaining,limit:180,powered:panel.powered,done:panel.done,controls:panel.controls,ready:active(g).every(q=>q.connected&&q.chapterStation!=null),paused:active(g).some(q=>!q.connected),team:active(g).map(q=>({id:q.id,name:q.name,inside:q.chapterStation!=null,powered:r.panels[q.id].powered,done:r.panels[q.id].done})),instruction:t?{target:target.id,index:other.done,control:t.control,value:t.value,text:stationInstruction(c,t.value)}:{text:''}};}
+ if(p.chapterStation!=null){const panel=r.panels[p.id],target=p,other=target?r.panels[target.id]:null,t=other?.tasks[other.done],c=t?other.controls[t.control]:null;result.control={district:true,phase:panel.powered?'running':'arming',remaining:panel.remaining??180,limit:180,powered:panel.powered,done:panel.done,controls:panel.controls,ready:true,paused:false,team:active(g).map(q=>({id:q.id,name:q.name,inside:q.chapterStation!=null,powered:r.panels[q.id].powered,done:r.panels[q.id].done})),instruction:t?{target:target.id,index:other.done,control:t.control,value:t.value,text:stationInstruction(c,t.value)}:{text:''}};}
  return result;
 }

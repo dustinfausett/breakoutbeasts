@@ -97,7 +97,7 @@ export class Renderer {
       if(d.kind==='toolShelf'){g.fillStyle='#64482f';g.fillRect(ox,oy,d.w*16,d.h*16);for(let y=6;y<d.h*16;y+=14){g.fillStyle='#c5a46c';g.fillRect(ox,oy+y,d.w*16,3);for(let x=5;x<d.w*16;x+=10){g.fillStyle='#a9bdc0';g.fillRect(ox+x,oy+y-5,3,8);}}continue;}
       if(d.kind==='clothesRack')continue;
       if(d.kind==='cityCounter'){g.fillStyle='#6b756e';g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle='#c4b594';g.fillRect(ox,oy,d.w*16,4);continue;}
-      if(d.kind==='cityBuilding'){g.fillStyle='#263b43';g.fillRect(ox-3,oy-3,d.w*16+6,d.h*16+6);g.fillStyle=d.color;g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle=d.zoo?'#739166':'#baae8b';g.fillRect(ox+5,oy+5,d.w*16-10,12);g.fillStyle='#345464';for(let x=12;x<d.w*16-12;x+=24)for(let y=25;y<d.h*16-24;y+=28)g.fillRect(ox+x,oy+y,14,17);g.fillStyle='#e1c884';g.font='bold 12px monospace';g.textAlign='center';if(this.settings.labels)g.fillText(d.text,ox+d.w*8,oy+d.h*16-12);continue;}
+      if(d.kind==='cityBuilding'){g.fillStyle='#263b43';g.fillRect(ox-3,oy-3,d.w*16+6,d.h*16+6);g.fillStyle=d.color;g.fillRect(ox,oy,d.w*16,d.h*16);g.fillStyle=d.zoo?'#739166':'#baae8b';g.fillRect(ox+5,oy+5,d.w*16-10,12);g.fillStyle='#345464';for(let x=12;x<d.w*16-12;x+=24)for(let y=25;y<d.h*16-24;y+=28)g.fillRect(ox+x,oy+y,14,17);g.fillStyle='#e1c884';g.font='bold 12px monospace';g.textAlign='center';g.fillText(d.text,ox+d.w*8,oy+d.h*16-12,d.w*16-6);continue;}
       if(d.kind==='lotExit'){g.fillStyle='#375d51';g.fillRect(ox,oy,d.w*16,d.h*16);g.strokeStyle='#d4d6a4';g.lineWidth=2;g.strokeRect(ox+1,oy+1,d.w*16-2,d.h*16-2);g.fillStyle='#efe7b0';g.font='bold 12px monospace';g.textAlign='center';if(this.settings.labels)g.fillText('EXIT',ox+d.w*8,oy+d.h*8+4);continue;}
       if(d.kind==='parkedCar'){
         if(this.world.zoo.id!=='city')for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++)drawTile(g,T.PATH,d.x+x,d.y+y,ox+x*16,oy+y*16,'outside',null);
@@ -376,6 +376,18 @@ export class Renderer {
       ctx.setTransform(S,0,0,S,-cx*S,-cy*S);ctx.save();ctx.translate(car.x*TS,car.y*TS);ctx.rotate(car.angle);
       ctx.fillStyle='rgba(255,237,153,.25)';ctx.beginPath();ctx.moveTo(26,-12);ctx.lineTo(77,-23);ctx.lineTo(77,23);ctx.lineTo(26,12);ctx.closePath();ctx.fill();
       ctx.fillStyle='#fff5b2';ctx.fillRect(26,-13,6,7);ctx.fillRect(26,6,6,7);ctx.fillStyle='#ff584a';ctx.fillRect(-31,-12,4,6);ctx.fillRect(-31,6,4,6);ctx.restore();
+    }
+    ctx.setTransform(S,0,0,S,-cx*S,-cy*S);
+    for(const p of players){
+      if(!visible(p.x,p.y))continue;
+      if(p.cloudUntil>snap.time){
+        const i=Math.max(0,Math.min(23,Math.floor((3-p.cloudUntil+snap.time)*8)));
+        ctx.drawImage(cloudSprite(i),Math.round(p.x*TS)-32,Math.round(p.y*TS)-32,64,64);
+      }
+      if(p.sleepUntil>snap.time){
+        ctx.save();ctx.font='bold 9px monospace';ctx.fillStyle='#fff';ctx.strokeStyle='#142139';ctx.lineWidth=2;
+        ctx.strokeText('Zzz',p.x*TS,p.y*TS-14);ctx.fillText('Zzz',p.x*TS,p.y*TS-14);ctx.restore();
+      }
     }
     // screen-space labels
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -698,4 +710,24 @@ export class Renderer {
     ctx.drawImage(this.light, 0, 0, this.canvas.width, this.canvas.height);
     ctx.imageSmoothingEnabled = false;
   }
+}
+
+// Cache 24 pixel-art frames. The perimeter bubbles drift as the cloud dissipates.
+const cloudFrames=[];
+function cloudSprite(frame){
+  if(cloudFrames[frame])return cloudFrames[frame];
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+  const g=canvas.getContext('2d'),scale=Math.min(1,(frame+1)/4,(24-frame)/5);
+  for(let i=0;i<15;i++){
+    const angle=i*2.4+frame*.045,orbit=(i<9?10:5)*scale;
+    const x=16+Math.cos(angle)*orbit,y=16+Math.sin(angle)*orbit;
+    const radius=(5+Math.sin(i+frame*.5))*scale;
+    for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){
+      const d=Math.hypot(dx,dy);
+      if(d>radius)continue;
+      g.fillStyle=d>radius-1?'#448d315e':dy+dx<-radius*.7?'#d6ff8380':'#84e53048';
+      g.fillRect(Math.round(x+dx),Math.round(y+dy),1,1);
+    }
+  }
+  return cloudFrames[frame]=canvas;
 }

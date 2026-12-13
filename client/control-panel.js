@@ -23,6 +23,7 @@ export function mountControlPanel(sender){
 export function updateControlPanel(panel){
  const root=document.querySelector('#control-room');root.hidden=!panel;current=panel;if(!panel)return;
  root.querySelector('.console-top span').textContent=panel.district?'NORTHGATE HABITAT SIGNALS':'MOONLEAF EXIT CONTROL';
+ root.querySelector('.panel-note').textContent=panel.district?'Follow your own five instructions. You can finish before your teammates arrive.':'Read aloud or type your clue below. Each operator must finish five tasks.';
  const hash=panel.controls.map(c=>c.label+c.kind).join('|');
  if(hash!==labels){
   labels=hash;root.querySelector('#panel-controls').innerHTML=panel.controls.map((c,i)=>`<section class="console-control" data-slot="${i}"><h3>${escape(c.label)}</h3>${c.kind==='dial'?`<div class="dial-face" aria-hidden="true"><i></i><span>0 · 1 · 2 · 3 · 4 · 5</span></div><div class="dial-actions"><button data-control="${i}" data-delta="-1" aria-label="Turn ${escape(c.label)} down">↶</button><output></output><button data-control="${i}" data-delta="1" aria-label="Turn ${escape(c.label)} up">↷</button></div>`:`<button class="${c.kind==='button'?'console-button':'lever-switch'}" data-control="${i}" aria-label="Toggle ${escape(c.label)}"><i></i></button><output></output>`}</section>`).join('');
@@ -33,15 +34,15 @@ export function updateControlPanel(panel){
  root.querySelector('#panel-power').disabled=!panel.ready||panel.powered||panel.phase!=='arming';
  root.querySelector('#panel-power').classList.toggle('flashing',panel.ready&&!panel.powered&&panel.phase==='arming');
  root.querySelector('#panel-power').textContent=panel.powered?'ON':'POWER';
- root.querySelector('#panel-instruction').textContent=panel.phase==='waiting'?'Choose any free door. Waiting for every animal to take a station.':!panel.powered?'Everyone is in place! Press your flashing red power button.':panel.phase==='arming'?'Panel powered. Waiting for the other operators to switch on.':panel.instruction?.text||'';
- root.querySelector('#panel-team').innerHTML=panel.team.map(p=>`<span class="${p.done===5?'finished':''}">${escape(p.name)} · ${p.inside?(p.powered?`${p.done}/5`:'at station'):'finding door'}</span>`).join('');
+ root.querySelector('#panel-instruction').textContent=panel.phase==='waiting'?'Choose any free door. Waiting for every animal to take a station.':!panel.powered?'Press your flashing red power button.':panel.phase==='arming'?'Panel powered. Waiting for the other operators to switch on.':panel.instruction?.text||'';
+ root.querySelector('#panel-team').innerHTML=panel.team.map(p=>`<span class="${p.done===5?'finished':''}">${escape(p.name)} · ${p.done===5?'complete':p.inside?(p.powered?`${p.done}/5`:'at station'):'finding door'}</span>`).join('');
  panel.controls.forEach((c,i)=>{
   const slot=root.querySelector(`[data-slot="${i}"]`);slot.querySelector('output').textContent=c.kind==='lever'?(c.value?'UP':'DOWN'):c.kind==='button'?(c.value?'PRESSED':'RELEASED'):String(c.value);
   slot.querySelectorAll('button').forEach(b=>b.disabled=panel.phase!=='running'||!panel.powered||panel.done>=5);
   const needle=slot.querySelector('.dial-face i');if(needle)needle.style.transform=`rotate(${-135+c.value*54}deg)`;
   slot.querySelector('.lever-switch')?.setAttribute('aria-pressed',String(!!c.value));
  });
- root.querySelector('#panel-leave').hidden=panel.phase!=='waiting';
+ root.querySelector('#panel-leave').hidden=!panel.district&&panel.phase!=='waiting';
 }
 
 export function addPanelChat(ev){

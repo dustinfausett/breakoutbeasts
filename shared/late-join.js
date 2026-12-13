@@ -1,3 +1,4 @@
+import {monsterSkin} from './monster-skins.js';
 import {applyBayTemplate,revertBay} from './bays.js';
 import {stationPanel,routeStationClues} from './stations.js';
 import {T} from './tiles.js';
@@ -68,8 +69,8 @@ function joinZoo(g,p,enc,powered){
   }
   g.setTile(...bay.door,T.PATH);bay.used=true;
   const index=Math.max(-1,...g.parts.map(pt=>pt.index))+1;bay.part=index;
-  part={index,bay:bay.index,pid:p.id,animal:p.animal,template:p.animal,opened:false,breaker:false,fuse:false,inserted:false,socket:-1};
-  g.parts.push(part);applyBayTemplate(g,bay,p.animal);
+  part={index,bay:bay.index,pid:p.id,animal:p.animal,template:monsterSkin(p.name)==='monster_jude'?'crank':p.animal,opened:false,breaker:false,fuse:false,inserted:false,socket:-1};
+  g.parts.push(part);applyBayTemplate(g,bay,part.template);
  }
  const c=g.controlRoom;
  for(const id of Object.keys(c.panels))if(!g.players.get(id)?.active){

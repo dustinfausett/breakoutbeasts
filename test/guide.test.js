@@ -190,3 +190,10 @@ test('walking into the next tile keeps the meerkat arrow pointing forward',()=>{
     assert.ok((aim.x-player.x)*dx+(aim.y-player.y)*dy>0,'keeps pointing along the route at '+advance);
   }
 });
+
+test('Jude can open the initial gate without the former animal power',()=>{
+  const g=make('beaver'),p=g.activePlayers()[0];p.name='Jude';
+  assert.match(guideFor(view(g)).text,/fart cloud/);
+  g._useAbility(p);
+  assert.match(guideFor(view(g)).text,/open gate/);
+});

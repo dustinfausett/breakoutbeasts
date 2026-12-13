@@ -57,6 +57,14 @@ export class Audio {
 
   play(name) {
     switch (name) {
+      case 'fart':
+        this.tone(114,.85,{type:'sawtooth',slide:-78,vol:.26});
+        for(let i=0;i<13;i++){
+          const delay=i*.036+i*i*.002;
+          this.tone(102-i*4+12*Math.sin(i*2),.13,{type:'square',slide:-32,vol:.14,delay});
+          this.noise(.075,.09,delay);
+        }
+        break;
       case 'fob': this.tone(1200,.08,{vol:.08});this.tone(1600,.08,{vol:.08,delay:.12});break;
       case 'caralarm': this.tone(660,.24,{type:'square',vol:.11});this.tone(880,.24,{type:'square',vol:.11,delay:.27});break;
       case 'carbump': this.noise(.12,.09);this.tone(90,.15,{vol:.08});break;

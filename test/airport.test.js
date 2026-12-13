@@ -66,3 +66,8 @@ test('airport arrests from police, responding animal control and ordinary keeper
 test('airport capture routing repairs an old rescue origin before the return countdown completes',()=>{
  const g=make(1),p=g.activePlayers()[0];foot(g,p);p.captureOrigin='rescue';p.capturedT=.01;g.step(.05);assert.equal(p.location,'airport');assert.equal(p.cageDistrict,'airport');assert.equal(p.caged,true);
 });
+
+test('airport security admits one ready player at a time',()=>{
+ const g=make(),[a,b]=g.activePlayers();
+ for(const p of [a,b]){foot(g,p);outfit(p);p.money=100;use(g,p,'airport-security');assert.ok(p.airportPaid);}
+});

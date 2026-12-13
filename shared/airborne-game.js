@@ -177,11 +177,15 @@ export class AirborneGame extends Game {
   abilityTarget(p){return p.flashlight&&p.airStatus==='aboard'?{text:p.lightOn?'Turn flashlight off':'Turn flashlight on',run:()=>{p.lightOn=!p.lightOn;}}:null;}
   _useAbility(p){this.abilityTarget(p)?.run();}
   _postMove(p){p.hidden=p.hiddenSeat!==null&&!p.moving;p.safe=[p.x,p.y];}
+  _needsRescuer(){
+    return this.activePlayers().some(q=>q.connected&&q.airStatus==='aboard'&&!q.caged);
+  }
+
   _stepPlayer(p,dt){
     if(!p.active||p.airStatus!=='aboard')return;
     if(p.caged){
       const cage=this.cages.find(c=>c.id===p.caged);
-      if(p.connected&&p.input.e){
+      if(p.connected&&p.input.e&&!this._needsRescuer()){
         p.hold??={kind:'airCageEscape',t:0,need:3.5};
         p.hold.t+=dt;
         if(p.hold.t>=p.hold.need)this._freeCage(cage);
@@ -225,7 +229,7 @@ export class AirborneGame extends Game {
     if(this.outcome||!p?.active||p.airStatus!=='aboard'||p.capturedT>0||p.dragging!=null)return null;
     if(p.hiddenSeat!==null)return {text:'Stand up',run:()=>{p.hiddenSeat=null;p.hidden=false;}};
     const hint=text=>({text,idle:true});
-    if(p.caged)return {text:'Hold E to open the emergency latch',run:()=>{}};
+    if(p.caged)return this._needsRescuer()?hint('A teammate must open the cargo cage'):{text:'Hold E to open the emergency latch',run:()=>{}};
     const nearby=this.objects.filter(o=>at(p,o)).sort((a,b)=>dist(p.x,p.y,a.x+.5,a.y+.5)-dist(p.x,p.y,b.x+.5,b.y+.5));
     let fallback=null;
     for(const o of nearby.filter(o=>['airStairs','airDoorway','airExit'].includes(o.kind))){
@@ -526,7 +530,7 @@ export class AirborneGame extends Game {
     if(p.caged||p.airStatus!=='aboard')return;
     const cage=this.cages.find(c=>c.status==='aboard'&&c.location==='cargo')||
       this.cages.find(c=>c.status==='aboard');
-    if(!cage){p.grace=6;return;}
+    if(!cage||cage.open){p.grace=6;return;}
     this.stats.captures++;
     this.emit({k:'capture',pid:p.id,x:p.x,y:p.y});
     this._place(p,cage.location,[Math.floor(cage.x),Math.floor(cage.y)]);
@@ -536,6 +540,7 @@ export class AirborneGame extends Game {
   }
 
   _freeCage(cage){
+    cage.open=true;
     for(const p of this.activePlayers().filter(q=>q.caged===cage.id)){
       p.caged=false;p.grace=6;p.hold=null;
     }

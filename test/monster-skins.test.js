@@ -17,9 +17,9 @@ test('the lobby never reveals a monster; in-game snapshots show it while preserv
   r.handle(p.id,{t:'start'});const actor=r.game.players.get(p.id);assert.equal(actor.animal,'beaver');assert.equal(r.game.snapshot().pl[0].skin,MONSTER_IDS[index]);assert.equal(r.game.personal(p.id).skin,MONSTER_IDS[index]);assert.equal(playerAwards(r.game)[0].skin,MONSTER_IDS[index]);
  }
 });
-test('all ten animal choices retain identical stats and ability prompts with a monster name',()=>{
+test('all ten animal choices retain identical stats and get Jude’s cloud with a monster name',()=>{
  for(const animal of ANIMAL_IDS){const base=new Game({players:[{id:'a',name:'Player',animal}],seed:31,options:{staff:false}}),monster=new Game({players:[{id:'a',name:'Jude',animal}],seed:31,options:{staff:false}});
-  assert.equal(monster.players.get('a').animal,animal);assert.equal(monster.players.get('a').enc,base.players.get('a').enc);assert.equal(monster.personal('a').ps.t,base.personal('a').ps.t);assert.equal(monster.players.get('a').stamina,base.players.get('a').stamina);
+  assert.equal(monster.players.get('a').animal,animal);assert.equal(monster.players.get('a').enc,base.players.get('a').enc);assert.match(monster.personal('a').ps.t,/Fart cloud/);assert.equal(monster.players.get('a').stamina,base.players.get('a').stamina);
   for(let i=0;i<8;i++){base.setInput('a',{mx:.5,my:.1});monster.setInput('a',{mx:.5,my:.1});base.step(.05);monster.step(.05);}assert.equal(monster.players.get('a').x,base.players.get('a').x);assert.equal(monster.players.get('a').y,base.players.get('a').y);
  }
 });
@@ -30,4 +30,18 @@ test('secret skins work for live joins, reconnects and later chapters without re
 });
 test('a mission still completes when every actor uses one of the surprise names',()=>{
  const names=['Jude','Baylee','Tate','Dax'];const {game}=runMission(['beaver','monkey','meerkat','flamingo'],{maxTime:600,onTick:(g,t)=>{if(t===1)for(const [i,p] of g.activePlayers().entries())p.name=names[i];}});assert.equal(game.phase,'complete');assert.deepEqual(game.snapshot().pl.map(p=>p.skin),MONSTER_IDS);
+});
+
+test('Jude knocks out a teammate for five seconds, with a three-second radius and ten-second recharge',()=>{
+ const g=new Game({players:[{id:'a',name:'Jude',animal:'beaver'},{id:'b',name:'Friend',animal:'monkey'}],options:{staff:false}});
+ const [a,b]=g.activePlayers();b.x=a.x+2;b.y=a.y;
+ g._useAbility(a);g._stepClouds();
+ assert.equal(a.sleepUntil,undefined);assert.equal(b.sleepUntil,5);
+ assert.equal(g.snapshot().pl[0].cloudUntil,3);
+ assert.equal(g.abilityTarget(a).idle,true);
+ g.setInput('b',{mx:1,my:0});const x=b.x;
+ for(let i=0;i<99;i++)g.step(.05);
+ assert.equal(b.x,x);assert.equal(b.sleepUntil,5);
+ for(let i=0;i<101;i++)g.step(.05);
+ assert.ok(g.abilityTarget(a).run);
 });

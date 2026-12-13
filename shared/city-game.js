@@ -40,7 +40,7 @@ export class CityGame extends ParkingGame{
  rebuildBlock(){if(this.cars)rebuildFleet(this);else super.rebuildBlock();}
  _vehicleCrew(){return this.cars?crewFor(this,this.vehicle):this.activePlayers();}
  _carFits(x,y,angle){return this.cars?fleetFits(this,x,y,angle):super._carFits(x,y,angle);}
- vehicleAction(pid,msg){return fleetAction(this,pid,msg);}
+ vehicleAction(pid,msg){if(this.players.get(pid)?.sleepUntil>this.time)return;return fleetAction(this,pid,msg);}
 
  _hitKeepers(){const before=new Set(this.staff.filter(s=>s.permanentDown).map(s=>s.id));super._hitKeepers();for(const s of this.staff)if(s.police&&s.permanentDown&&!before.has(s.id))policeRunOver(this,s);}
  _carControls(){return CAR_CONTROLS.map(c=>c.id==='navigation'?{...c,choices:this.zoo.destinations.map(d=>d.name),goal:this.zoo.destinations[0].name,hint:'Choose a destination. Read your GPS turns aloud to the driver.'}:c);}
@@ -65,7 +65,7 @@ export class CityGame extends ParkingGame{
  _radio(s,p){const all=this.staff;this.staff=all.filter(q=>(q.scene||'street')===(s.scene||'street'));super._radio(s,p);this.staff=all;}
  controlAction(pid,msg){if(this.players.get(pid)?.chapterStation!=null)return rescueAction(this,pid,msg);return super.controlAction(pid,msg);}
  rescueAction(pid,msg){return rescueAction(this,pid,msg);}
- abilityTarget(p){if(p.caged&&allTeamCaptive(this))return {text:'Hold E: everyone grab a wall in their own cell together',idle:true};if(p.caged&&['police','airport'].includes(p.cageDistrict))return {text:'Pick one prison lock per captured animal (E)',idle:true};return p.caged?{text:'Wait for a rescue; if everyone is caged, each animal must ram the door twice',idle:true}:p.shopping?{text:p.location==='hardware'?'Choose a tool for the team habitat':p.location==='grocery'?'Choose food to lure the lion':'Choose your disguise',idle:true}:super.abilityTarget(p);}
+ abilityTarget(p){if(p.caged&&allTeamCaptive(this))return {text:'Hold E: take turns gripping your cell walls',idle:true};if(p.caged&&['police','airport'].includes(p.cageDistrict))return {text:'Pick one prison lock per captured animal (E)',idle:true};return p.caged?{text:'Wait for a rescue; if everyone is caged, each animal must ram the door twice',idle:true}:p.shopping?{text:p.location==='hardware'?'Choose a tool for the team habitat':p.location==='grocery'?'Choose food to lure the lion':'Choose your disguise',idle:true}:super.abilityTarget(p);}
  inOwnEnclosure(p){return !!p.caged;}
  _stepPlayer(p,dt){if(p.inVehicle&&this.cars){const car=this.cars.find(c=>c.id===p.vehicleId);if(car){p.x=car.x;p.y=car.y;p.moving=false;return;}}if(p.shopping||p.chapterStation!=null||p.prisonGame!=null||p.arcade||p.inPlane){p.moving=false;return;}super._stepPlayer(p,dt);}
  _near(a,b,r=1.65){return dist(a.x,a.y,b.x,b.y)<r&&lineOfSight(a.x,a.y,b.x,b.y,(x,y)=>this.visionBlocked(x,y));}
@@ -73,7 +73,13 @@ export class CityGame extends ParkingGame{
   const cell=cellTarget(this,p);if(cell)return cell;
   if(p.dragging!=null)return {text:'Hold Bite and move to drag; release to let go',idle:true};
   if(p.inVehicle||p.prisonGame!=null||p.capturedT>0||p.under||p.hop||p.slide)return null;
+  if(p.caged&&!allTeamCaptive(this))return {text:'A teammate must open the cage from outside',idle:true};
   if(p.caged&&['police','airport'].includes(p.cageDistrict)){const lock=this.objects.filter(o=>o.kind==='prisonLock'&&(o.prison==='airport'?p.location==='airport':p.location==='police')&&dist(p.x,p.y,o.x+.5,o.y+.5)<1.9).sort((a,b)=>dist(p.x,p.y,a.x+.5,a.y+.5)-dist(p.x,p.y,b.x+.5,b.y+.5))[0];return lock?prisonObject(this,p,lock):{text:`Open ${this.activePlayers().filter(q=>q.caged&&q.cageDistrict===p.cageDistrict).length} locks — one per captured animal`,idle:true};}
+  const prison=p.location==='airport'?this.airportPrison:p.location==='police'?this.prison:null;
+  if(prison?.active&&!p.caged&&prison.layout.doorTiles.some(([x,y])=>dist(p.x,p.y,x+.5,y+.5)<2)){
+   const lock=prison.locks.find(l=>!l.done&&!l.owner);
+   if(lock)return prisonObject(this,p,this.obj(prison.prefix+lock.id));
+  }
   const districtTarget=rescueTarget(this,p);if(districtTarget)return districtTarget;
   if(p.caged){const all=this.activePlayers().every(q=>q.caged&&q.capturedT<=0);if(!all)return {text:'A teammate must open the outside cage latch',idle:true};if(dist(p.x,p.y,...this.zoo.controlLayout.door.map(v=>v+.5))>2.5)return {text:'Everyone move to the cage door, then hold E to ram it twice each',idle:true};if(p.cageHits>=2)return {text:'Your two hits are done — wait for your teammates',idle:true};return {text:`Hold E: ram the cage door (${p.cageHits}/2)`,run:()=>{p.hold={kind:'cityRam',btn:'e',t:0,need:.9};}};}
   const world=this._worldInteractTarget(p,1.7);if(world?.run)return world;
@@ -94,7 +100,7 @@ export class CityGame extends ParkingGame{
   if(o.kind==='cityDoor'&&o.scene==='airport'&&!allRescued(this))return {text:'Free every zoo, pet-store and Animal Control animal before leaving for the airport',idle:true};
   if(o.kind==='cityDoor')return {text:o.label+' (E)',run:()=>this._enter(p,o.scene,o.from)};
 
-  if(o.kind==='vaultWheel')return this.gate('city-vault')?.state?{text:'Vault open — collect the cash inside',idle:true}:{text:'Hold E: everyone grab the vault wheel together',run:()=>{if(p.location==='bank')p.hold={kind:'cityVault',btn:'e',t:0,need:Infinity};}};
+  if(o.kind==='vaultWheel')return this.gate('city-vault')?.state?{text:'Vault open — collect the cash inside',idle:true}:p.vaultDone?{text:'Your turn is done. Each teammate must turn the wheel.',idle:true}:{text:'Hold E: turn the vault wheel for 3 seconds',run:()=>{if(p.location==='bank')p.hold={kind:'cityVault',btn:'e',t:0,need:Infinity};}};
   if(o.kind==='vaultCash')return {text:this.vaultCash?`Hold E for 5 seconds: take vault money ($${this.vaultCash} left)`:'The vault is empty',...(this.vaultCash?{run:()=>{if(p.location==='bank'&&this.gate('city-vault').state&&p.x>this.zoo.bankLayout.wallX)p.hold={kind:'vaultCash',btn:'e',obj:o.id,t:0,need:5};}}:{idle:true})};
   if(o.kind==='controlLatch')return {text:'Open the cage and rescue every captured animal',run:()=>{if(p.location==='control'&&!p.caged)this._releaseCityCage(p);}};
   return super._objectInteraction(p,o);
@@ -107,6 +113,7 @@ export class CityGame extends ParkingGame{
   if(p.location==='airport'&&scene!=='airport'){p.airportPaid=false;p.airportCleared=null;p.airportAirside=false;}p.arcade=null;p.location=scene;p.shopping=false;p.shopShelf=null;p.hold=null;p.shell=false;p.slide=null;p.hop=null;p.under=null;p.x=point[0];p.y=point[1];p.safe=point;p.grace=Math.max(3,(p.policeEscapeUntil||0)-this.time);p.input={};if(scene==='street')reportShoplifting(this,p);this.emit({k:'cityenter',pid:p.id,scene});
  }
  cityAction(pid,msg){
+  if(this.players.get(pid)?.sleepUntil>this.time)return;
   const p=this.players.get(pid);if(this.phase!=='play'||!p?.active||!p.connected||p.capturedT>0||p.caged||p.inVehicle)return;
   if(shopAction(this,p,msg))return;
   if(['leaveShop','leaveHardware'].includes(msg.op)&&['thrift','hardware'].includes(p.location)){this._enter(p,'street',p.location);return;}
@@ -162,11 +169,11 @@ export class CityGame extends ParkingGame{
   this.policeWanted?.delete(p.id);
   if(rescueReturn(this,p))return;p.cageDistrict='city';
   p.capturedT=0;p.inVehicle=false;p.shopping=false;p.caged=true;p.location='control';p.hold=null;p.cageHits=0;p.cageKeys=0;p.shell=false;p.slide=null;p.hop=null;p.under=null;
-  const index=this.order.indexOf(p.id),slot=this.zoo.controlLayout.slots[index];p.x=slot[0]+.5;p.y=slot[1]+.5;p.safe=[p.x,p.y];p.grace=5;this.closeGate(this.gate('city-cage'));
+  const index=this.order.indexOf(p.id),slot=this.zoo.controlLayout.slots[index];p.x=slot[0]+.5;p.y=slot[1]+.5;p.safe=[p.x,p.y];p.grace=5;if(this.gate('city-cage').rescued)p.caged=false;else this.closeGate(this.gate('city-cage'));
  }
  _prisonEscape(prisoners){if(prisoners[0]?.location==='airport'){this._raiseAlert();for(const p of prisoners){p.policeEscapeUntil=this.time+20;p.grace=20;}for(const s of this.staff.filter(s=>s.airport)){s.state='investigate';s.path=null;s.goal=[52,397];}this.emit({k:'prisonescape',seconds:20});return;}alertPrisonEscape(this,prisoners);}
  _capture(s,p){const localAirport=p.location==='airport',policeArrest=!!s.police||localAirport;if(policeArrest&&p.policeEscapeUntil>this.time)return;if(policeArrest){if(p.uniform)compromiseUniform(this,p.uniform);p.uniform=null;p.uniformsOwned=[];p.uniformCompromised=false;p.money=0;p.outfit={};p.owned=[];p.cart=(p.cart||[]).filter(item=>item.type!=='clothes');p.shopShelf=null;p.airportCleared=null;this.checkpointWardrobe=(this.checkpointWardrobe||[]).filter(m=>m.a!==ANIMAL_IDS.indexOf(p.animal));}const car=this.cars?.find(c=>c.id===p.vehicleId);p.inVehicle=false;p.vehicleId=null;p.carKeys=[];p.carFob=null;if(car)assignCrew(this,car);cancelPrisonGame(this,p);p.arcade=null;p.captureOrigin=localAirport?'airportPolice':s.police?'police':isRescueScene(p.location)?'rescue':'city';p.chapterStation=null;p.inPlane=false;p.shopping=false;super._capture(s,p);}
- _releaseCityCage(by){this.openGate(this.gate('city-cage'),by);for(const p of this.activePlayers())if(p.caged&&p.cageDistrict!=='rescue'&&p.cageDistrict!=='police'){p.caged=false;p.cageHits=0;p.hold=null;p.grace=5;}this.emit({k:'cityrescue'});}
+ _releaseCityCage(by){this.openGate(this.gate('city-cage'),by);for(const p of this.activePlayers())if(p.caged&&p.cageDistrict==='city'){p.caged=false;p.cageHits=0;p.hold=null;p.grace=5;}this.emit({k:'cityrescue'});}
  _stepKeysAndExit(dt){if(this.flightChapter){stepRunway(this,dt);return;}stepFleet(this,dt);for(const p of this.activePlayers())recoverCityPlayer(this,p);this._stepCity(dt);stepRescue(this,dt);stepPolice(this,dt);stepPrison(this);stepAirport(this,dt);}
  _stepCity(dt){
   let bankOpened=false;
@@ -204,11 +211,16 @@ export class CityGame extends ParkingGame{
   }
 
   if(crew.length&&crew.every(p=>p.caged&&p.cageHits>=2))this._releaseCityCage();
-  const ready=crew.length>0&&bank.length===crew.length&&bank.every(p=>p.connected&&p.hold?.kind==='cityVault'&&p.input.e&&dist(p.x,p.y,...this.zoo.bankLayout.wheel.map(v=>v+.5))<2.8);
-  this.vaultProgress=ready?this.vaultProgress+dt:0;
+  for(const p of crew){
+   if(p.vaultDone)continue;
+   const valid=bank.includes(p)&&p.connected&&p.hold?.kind==='cityVault'&&p.input.e&&dist(p.x,p.y,...this.zoo.bankLayout.wheel.map(v=>v+.5))<2.8;
+   p.wheelTime=valid?(p.wheelTime||0)+dt:0;
+   if(p.wheelTime>=3){p.vaultDone=true;p.hold=null;this.msg(p,'Your vault turn is complete');}
+  }
+  this.vaultProgress=crew.length?Math.min(...crew.map(p=>p.vaultDone?3:p.wheelTime||0)):0;
   if(this.vaultProgress>=3&&!this.gate('city-vault').state){
    this.openGate(this.gate('city-vault'));
-   for(const p of crew)p.hold=null;
+   for(const p of crew)if(p.hold?.kind==='cityVault')p.hold=null;
    this.emit({k:'vaultopen'});
    if(!this.bankAlarmTriggered){
     this.bankAlarmTriggered=true;
@@ -269,8 +281,8 @@ export class CityGame extends ParkingGame{
 
  _stepCityVisits(){for(const d of this.zoo.destinations)if(!this.visited.has(d.id)&&dist(this.vehicle.x,this.vehicle.y,d.x,d.y)<3&&Math.abs(this.vehicle.speed)<.7){this.visited.add(d.id);this.emit({k:'cityvisit',name:d.name});}}
  objectives(){const o=super.objectives();o.stage='city';o.parking.city={destinations:this.zoo.destinations.map(d=>({...d,visited:!!this.visited?.has(d.id)})),visited:this.visited?.size||0,selected:this.vehicle.values.navigation,alarm:this.controlAlarm??null,alarmKind:this.controlKind,alarmLimit:this.controlLimit,arrived:!!this.controlArrived,repeat:!!this.bankPoliceDispatched&&this.controlLimit===20,vaultOpen:!!this.gate('city-vault')?.state,vaultProgress:this.vaultProgress||0,vaultCash:this.vaultCash??12000,need:this.activePlayers().length,captured:this.activePlayers().filter(p=>p.caged&&p.cageDistrict!=='police'&&p.cageDistrict!=='rescue'&&p.cageDistrict!=='airport').length,airportImprisoned:this.activePlayers().filter(p=>p.caged&&p.cageDistrict==='airport').length,imprisoned:this.activePlayers().filter(p=>p.caged&&['police','airport'].includes(p.cageDistrict)).length};return o;}
- personal(pid){const o=Game.prototype.personal.call(this,pid),p=this.players.get(pid);if(!o)return o;if(o.hold&&p.hold){const h=p.hold;if(h.kind==='rescueTeam')o.hold.p=Math.min(1,(this.rescue.teamTimers[h.cage]||0)/2.5);if(h.kind==='rescueBrace')o.hold.p=Math.min(1,this.rescue.cageProgress/1.5);if(h.kind==='cityVault')o.hold.p=Math.min(1,this.vaultProgress/3);}
- o.vehicle=fleetPersonal(this,p);o.carPush=pushPersonal(p);o.fob=!!(p.carFob||p.cageKeys);if(o.vehicle){o.pe=null;o.ps=null;}o.special=o.special||p.inVehicle||p.chapterStation!=null||p.inPlane;Object.assign(o,rescuePersonal(this,p));o.airportCleared=p.airportCleared;o.airportPaid=p.airportPaid; o.prison=prisonPersonal(this,p);o.arcade=arcadePersonal(this,p);o.special=o.special||p.prisonGame!=null||!!p.arcade;o.city={keys:[...(p.staffKeys||[])],wanted:wantedInRescue(this,p)||policeRecognized(this,p),...policePersonal(this,p),money:p.money||0,location:p.location||'street',disguised:isDisguised(p),owned:p.owned||[],outfit:p.outfit||{},cageHits:p.cageHits||0,shopping:!!p.shopping,...shopPersonal(this,p),tools:p.tools||[],toolShop:p.location==='hardware',catalog:shopPersonal(this,p).catalog};const car=this.cars.find(c=>c.id===p.vehicleId);if(o.vehicle&&car?.owners.navigation===pid)o.gps={...gpsFor(this,car),destinations:this.zoo.destinations.map(d=>d.name)};return o;}
+ personal(pid){const o=Game.prototype.personal.call(this,pid),p=this.players.get(pid);if(!o)return o;if(o.hold&&p.hold){const h=p.hold;if(h.kind==='rescueTeam')o.hold.p=Math.min(1,(h.t||0)/2.5);if(h.kind==='rescueBrace')o.hold.p=Math.min(1,this.rescue.cageProgress/1.5);if(h.kind==='cityVault')o.hold.p=Math.min(1,(p.wheelTime||0)/3);}
+ o.vaultDone=!!p.vaultDone;o.vehicle=fleetPersonal(this,p);o.carPush=pushPersonal(p);o.fob=!!(p.carFob||p.cageKeys);if(o.vehicle){o.pe=null;o.ps=null;}o.special=o.special||p.inVehicle||p.chapterStation!=null||p.inPlane;Object.assign(o,rescuePersonal(this,p));o.airportCleared=p.airportCleared;o.airportPaid=p.airportPaid; o.prison=prisonPersonal(this,p);o.arcade=arcadePersonal(this,p);o.special=o.special||p.prisonGame!=null||!!p.arcade;o.city={keys:[...(p.staffKeys||[])],wanted:wantedInRescue(this,p)||policeRecognized(this,p),...policePersonal(this,p),money:p.money||0,location:p.location||'street',disguised:isDisguised(p),owned:p.owned||[],outfit:p.outfit||{},cageHits:p.cageHits||0,shopping:!!p.shopping,...shopPersonal(this,p),tools:p.tools||[],toolShop:p.location==='hardware',catalog:shopPersonal(this,p).catalog};const car=this.cars.find(c=>c.id===p.vehicleId);if(o.vehicle&&car?.owners.navigation===pid)o.gps={...gpsFor(this,car),destinations:this.zoo.destinations.map(d=>d.name)};return o;}
  snapshot(){const s=super.snapshot();s.rescue=rescuePublic(this);s.cars=this.cars.map(publicCar);s.humans=(this.humans||[]).map(n=>({id:n.id,scene:n.scene||'street',x:n.x,y:n.y,d:n.angle,asleep:n.asleep,color:n.color,visitor:!!n.visitor,moving:!!n.moving,running:!!n.panic,calling:(n.phoneUntil||0)>this.time,empty:n.wallet===0}));s.st=s.st.map((q,i)=>({...q,police:!!this.staff[i].police,scene:this.staff[i].scene||'street',inCar:!!this.staff[i].inCar,keysLooted:!!this.staff[i].keysLooted}));s.pl=s.pl.map(q=>{const p=this.players.get(q.id);return {...q,tool:p.hold?.tool||null,outfit:p.outfit||{},location:p.location,cageDistrict:p.cageDistrict,plane:!!p.inPlane,carId:p.vehicleId,disguised:isDisguised(p)};});return s;}
  results(){return {...super.results(),zoo:this.flightChapter?'Wildwing takeoff':this.zoo.name,stage:this.flightChapter?'takeoff':'city',next:this.flightChapter?null:'takeoff',flightEscaped:this.rescue.flight.phase==='departed',districtRescued:this.rescue.animals.filter(a=>a.state==='escaped').length,districtTotal:this.rescue.animals.length};}
 }

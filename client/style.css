@@ -393,3 +393,6 @@ body.touch-swapped #touch{scale:-1 1;--edge-right:max(12px,env(safe-area-inset-l
 #hud.diving:not(.watching)>#objectives[hidden],#hud.diving:not(.watching)>#guide-instruction[hidden]{display:none!important}
 #hud.diving #menu-btn{left:auto;right:8px;transform:none}
 #hud.diving #guide-instruction{top:90px}
+
+.gear-gate,body.touch-on .gear-gate{padding:0 0 0 52px}
+.gear-slot,body.touch-on .gear-slot{padding:0;justify-content:center;font:bold 16px monospace;color:#fff4b5}

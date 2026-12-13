@@ -1507,6 +1507,7 @@ export class Game {
     const e = this.interactTarget(p);
     const sp = this.abilityTarget(p);
     return {
+      wallTurn:!!(this.allInCells&&p.teamCaptive),wallDone:!!p.wallDone,teamCaptive:!!p.teamCaptive,
       uniforms:uniformPersonal(this,p),id: pid,skin:monsterSkin(p.name), x: p.x, y: p.y, seq: p.lastSeq,
       dragging:p.dragging,stamina:p.stamina,staminaYellow:!!p.staminaYellow,exhausted:p.exhausted,running:p.running,digChoice:p.digChoice,digTarget:p.digTarget,control:controlPersonal(this,pid),
       pe: e && !e.quiet ? { t: e.text, ok: !!e.run } : null,

@@ -90,6 +90,7 @@ function zooGuide(w,me,find,objects){
   const s=w.snap,o=s.obj;
   const enc=w.zoo.enclosures.find(e=>e.animal===me.a);
   const target=(kind)=>nearestObject(me,objects.filter(x=>x.kind===kind&&!x.state));
+  if(s.me.teamCaptive&&(me.s&PF.IN_ENC))return step(s.me.pe?.t||'Wait for a teammate to open your gate');
   if((me.s&PF.IN_ENC)&&enc){
     if(me.skin==='monster_jude'&&!(me.s&PF.ESCAPED)&&!Number(s.g[w.defs.gates.findIndex(g=>g.id===enc.mainGate)]))return step('Press Space to open your starting gate with a fart cloud');
     const tunnel=objects.find(o=>o.enc===enc.index&&o.kind==='escapeDig'&&o.state);

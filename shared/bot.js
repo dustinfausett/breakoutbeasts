@@ -10,6 +10,7 @@ import { controlPersonal } from './control-room.js';
 import { canOccupy } from './physics.js';
 import { bfs, dist, angleDiff, lineOfSight } from './util.js';
 import { bayEnterSteps, bayExitSteps } from './bays.js';
+import {T} from './tiles.js';
 import { PF, staffProfile } from './game.js';
 
 const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -23,7 +24,7 @@ export function viewFromGame(game, pid) {
     panel:game.rescue?rescuePersonal(game,p).control:controlPersonal(game,pid),
     teamClues:p.chapterStation!=null?game.activePlayers().map(q=>rescuePersonal(game,q).control?.instruction).filter(Boolean):p.inControlRoom?game.activePlayers().map(q=>controlPersonal(game,q.id)?.instruction).filter(Boolean):[],
     world: game, zoo: game.zoo, staff:game.staff.map(s=>({x:s.x,y:s.y,d:s.dir,scene:s.scene||'street',keysLooted:!!s.keysLooted,inCar:!!s.inCar,s:(s.permanentDown||s.downUntil>game.time)?6:0,ar:game.time<game.alertUntil})),
-    me: { skin:monsterSkin(p.name), outfit:p.outfit||{},airportCleared:p.airportCleared,airportPaid:p.airportPaid,holding:!!p.hold,stamina:p.stamina,exhausted:p.exhausted,money:p.money||0,tools:p.tools||[],shopping:!!p.shopping,shopCategory:p.shopCategory,cart:p.cart||[],food:p.food||{},location:p.location,cageDistrict:p.cageDistrict,caged:!!p.caged,keys:p.cageKeys,staffKeys:p.staffKeys,id: pid, x: p.x, y: p.y, animal: p.animal, face: p.face, flags: game.playerFlags(p), carry: p.carry, materials: p.materials, enc: p.enc },
+    me: { wallTurn:game.allInCells&&p.teamCaptive,wallDone:p.wallDone,skin:monsterSkin(p.name), outfit:p.outfit||{},airportCleared:p.airportCleared,airportPaid:p.airportPaid,holding:!!p.hold,stamina:p.stamina,exhausted:p.exhausted,money:p.money||0,tools:p.tools||[],shopping:!!p.shopping,shopCategory:p.shopCategory,cart:p.cart||[],food:p.food||{},location:p.location,cageDistrict:p.cageDistrict,caged:!!p.caged,keys:p.cageKeys,staffKeys:p.staffKeys,id: pid, x: p.x, y: p.y, animal: p.animal, face: p.face, flags: game.playerFlags(p), carry: p.carry, materials: p.materials, enc: p.enc },
     obj: game.objectives(),
     objects: game.objects.map((o) => ({ id: o.id, kind: o.kind, x: o.x, y: o.y, index: o.index, bay: o.bay, keeper: o.keeper, enc: o.enc, state: o.state, public:!!o.public, stand:o.stand })),
     gates: game.gates.map((g) => ({ id: g.id, state: g.state, enc: g.enc, kind: g.kind })),
@@ -63,6 +64,22 @@ export class Autopilot {
       // keep running a script's waits while hopping/sliding
       if (this.script && this.script[this.si] && this.script[this.si].wait != null) return this._runStep(v, dt) || idle;
       return idle;
+    }
+    if(me.wallTurn){
+      if(me.wallDone)return idle;
+      if(this.scriptName!=='cell-wall'||!this.script){
+        const [x0,y0,x1,y1]=v.zoo.enclosures[me.enc].rect;
+        const valid=(x,y)=>x>x0&&x<x1&&y>y0&&y<y1&&
+          !v.objects.some(o=>o.kind==='can'&&dist(o.x,o.y,x,y)<1.2)&&
+          Object.values(DIRV).some(([dx,dy])=>{
+            const u=x+dx,w=y+dy;
+            return (u===x0||u===x1||w===y0||w===y1)&&[T.WALL,T.FENCE,T.REINF,T.CLIMB,T.LOOSE].includes(v.world.tiles[w*v.world.w+u]);
+          });
+        const path=this._pathTo(v,valid);
+        if(!path)return idle;
+        this.setScript('cell-wall',[{go:path.at(-1)||[Math.floor(me.x),Math.floor(me.y)]},{holdE:1.7}]);
+      }
+      return this._runStep(v,dt)||idle;
     }
     if (this.release) { this.release = false; return idle; }
     this._plan(v);
